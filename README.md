@@ -108,6 +108,14 @@ pnpm test        # vitest：计费、加密、MD5、易支付签名、连接模�
 `packages/workers/wrangler.jsonc` 中的 `database_id` 需填入真实 D1 数据库 ID（占位值会导致部署失败）。
 `/api/*` 与 `/v1/*` 由 Worker 处理，其余路径回退到静态资源。
 
+上线前检查：
+
+- 邮箱验证码依赖 `PLUNK_API_KEY` / `MAIL_FROM`；未配置时验证码只打印到 Worker 日志（`npx wrangler tail`），正式用户无法完成注册。
+- 首个注册用户自动成为管理员；之后可用 `ADMIN_EMAIL` 指定管理员邮箱。
+- 首次登录后到「管理后台 → 渠道 / 模型」添加上游渠道与模型，否则对话与生成无可用模型。
+- `workers.dev` 域名在部分网络下不可直连，建议绑定自有域名的 Custom Domain（需 DNS 编辑权限）。
+- `/api/health` 会探测 D1，返回 `db":"ok"` 才代表数据库连通。
+
 ## 客户端打包
 
 ```bash

@@ -108,6 +108,14 @@ pnpm test        # vitest: billing, crypto, MD5, zpay signing, connection modes 
 The `database_id` in `packages/workers/wrangler.jsonc` must be the real D1 database ID (the placeholder fails the deploy).
 `/api/*` and `/v1/*` are served by the Worker; everything else falls back to static assets.
 
+Before going live:
+
+- Verification codes need `PLUNK_API_KEY` / `MAIL_FROM`; without them the codes are only printed to Worker logs (`npx wrangler tail`) and real users cannot sign up.
+- The first registered user becomes the admin; afterwards `ADMIN_EMAIL` can pin the admin address.
+- Add an upstream channel and models in “Admin → Channels / Models” before chatting or generating media.
+- `workers.dev` is unreachable on some networks; bind a Custom Domain on your own zone (needs DNS edit permission).
+- `/api/health` probes D1 and only reports `"db":"ok"` when the database is reachable.
+
 ## Packaging
 
 ```bash
