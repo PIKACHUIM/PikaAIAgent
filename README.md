@@ -135,6 +135,32 @@ pnpm tauri android build  # Android（需 Android SDK/NDK）
 pnpm tauri ios build      # iOS（需 Xcode 与签名）
 ```
 
+Android 本机构建所需环境（已按此版本验证通过）：JDK 21、Android SDK `platforms;android-34` + `build-tools;34.0.0`、`ndk;27.0.12077973`。
+
+```bash
+export JAVA_HOME=/path/to/jdk-21
+export ANDROID_HOME=/path/to/android-sdk
+export NDK_HOME="$ANDROID_HOME/ndk/27.0.12077973"
+cd packages/frontend && pnpm tauri android build --apk
+```
+
+产物在 `src-tauri/gen/android/app/build/outputs/apk/universal/release/`。没有 `src-tauri/gen/android/keystore.properties` 时，release 变体回落到 debug 签名，生成的 APK 可直接安装；上架应用商店请在该目录创建 `keystore.properties`（已被 gitignore）指向自有 keystore，字段为 `storeFile` / `storePassword` / `keyAlias` / `keyPassword`。
+
+Windows 上 `tauri android build` 需要「开发者模式」才能建立符号链接。未开启开发者模式时，可先手动编译四个 ABI 并打包：
+
+```bash
+cd packages/frontend/src-tauri
+# 每个 ABI 设置对应 LINKER/CC/AR 后执行，例如 arm64：
+#   CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$NDK_HOME/toolchains/llvm/prebuilt/windows-x86_64/bin/aarch64-linux-android24-clang.cmd
+cargo build --release --target aarch64-linux-android
+cp target/aarch64-linux-android/release/libapp_lib.so gen/android/app/src/main/jniLibs/arm64-v8a/
+cd gen/android && ./gradlew :app:assembleUniversalRelease \
+  -x :app:rustBuildUniversalRelease -x :app:rustBuildArm64Release \
+  -x :app:rustBuildArmRelease -x :app:rustBuildX86Release -x :app:rustBuildX86_64Release
+```
+
+编译 Rust 时需要 `WRY_ANDROID_PACKAGE=com.pika.ai`、`WRY_ANDROID_LIBRARY=app_lib`、`TAURI_ANDROID_PROJECT_PATH=<绝对路径>/src-tauri/gen/android`。
+
 GitHub Actions：
 
 - `.github/workflows/ci.yml`：类型检查、单元测试与前端构建

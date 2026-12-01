@@ -135,6 +135,19 @@ pnpm tauri android build  # Android (requires SDK/NDK)
 pnpm tauri ios build      # iOS (requires Xcode and signing)
 ```
 
+Android builds were verified with JDK 21, Android SDK `platforms;android-34` + `build-tools;34.0.0` and `ndk;27.0.12077973`:
+
+```bash
+export JAVA_HOME=/path/to/jdk-21
+export ANDROID_HOME=/path/to/android-sdk
+export NDK_HOME="$ANDROID_HOME/ndk/27.0.12077973"
+cd packages/frontend && pnpm tauri android build --apk
+```
+
+The APK lands in `src-tauri/gen/android/app/build/outputs/apk/universal/release/`. Without `src-tauri/gen/android/keystore.properties`, the release variant falls back to the debug key so the APK is installable; for store releases create that file (gitignored) with `storeFile` / `storePassword` / `keyAlias` / `keyPassword`.
+
+On Windows, `tauri android build` needs Developer Mode for symlinks. Without it, build each ABI with `cargo build --release --target <abi>` (setting `CARGO_TARGET_<ABI>_LINKER`, `CC_<abi>`, `AR_<abi>`, `WRY_ANDROID_PACKAGE=com.pika.ai`, `WRY_ANDROID_LIBRARY=app_lib`, `TAURI_ANDROID_PROJECT_PATH=<abs>/src-tauri/gen/android`), copy `libapp_lib.so` into `gen/android/app/src/main/jniLibs/<abi>/`, then run `./gradlew :app:assembleUniversalRelease` with the `rustBuild*Release` tasks excluded.
+
 GitHub Actions:
 
 - `.github/workflows/ci.yml`: typecheck, unit tests and a frontend build
@@ -142,7 +155,7 @@ GitHub Actions:
 - `.github/workflows/android.yml` / `ios.yml`: manual, produce an APK and an unsigned iOS build
 - `.github/workflows/deploy.yml`: manual, verifies the D1 binding, builds the frontend, applies remote migrations, deploys the Worker and runs `scripts/smoke-prod.sh` (requires `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, optional `PROD_URL`)
 
-Mobile artifacts require signing certificates; add them to the Tauri mobile pipeline or build on a signing-capable machine.
+Android APKs are installable out of the box via the debug-key fallback; iOS builds still require a macOS runner with Xcode and signing certificates.
 
 ## API map
 

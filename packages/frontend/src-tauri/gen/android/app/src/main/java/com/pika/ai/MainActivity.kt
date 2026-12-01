@@ -1,3 +1,3 @@
-package com.openchat.app
+package com.pika.ai
 
 class MainActivity : TauriActivity()
