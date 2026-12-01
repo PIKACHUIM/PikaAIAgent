@@ -37,6 +37,18 @@ jobs:
           echo "exit=$?" >> "$GITHUB_WORKSPACE/build.log"
           tail -n 120 "$GITHUB_WORKSPACE/build.log"
           exit 0
+      - name: Publish log as a commit comment
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set +e
+          if [ -f build.log ]; then tail -n 800 build.log | tail -c 60000 > log.txt; else echo "no build.log" > log.txt; fi
+          jq -Rs '{body: .}' < log.txt > payload.json
+          curl -sS -o resp.json -w "status=%{http_code}\n" -X POST \
+            -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/comments" -d @payload.json
+          head -c 300 resp.json
       - name: Push logs
         if: always()
         run: |
