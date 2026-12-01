@@ -306,6 +306,15 @@ export interface Task {
 	updated_at: string;
 }
 
+export interface MemoryVersion {
+	id: string;
+	memory_id: string;
+	user_id: string;
+	key: string;
+	content: string;
+	created_at: string;
+}
+
 export interface Memory {
 	id: string;
 	user_id: string;
@@ -407,6 +416,7 @@ export interface Database {
 	projects: Project;
 	tasks: Task;
 	memories: Memory;
+	memory_versions: MemoryVersion;
 	automations: Automation;
 	agent_teams: AgentTeam;
 	agent_runs: AgentRun;

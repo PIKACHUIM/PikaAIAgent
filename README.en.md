@@ -16,7 +16,7 @@ Pika AI is a self-hostable AI workspace: a Cloudflare Worker + web console (user
   - Pika Cloud: sign in to sync cloud models and credits, metered through the `/v1` gateway
 - Image and video: OpenAI-compatible image generation, MiniMax / Grok async video jobs advanced by Cron
 - Workspaces: upload files, extract zips, import GitHub archives, browse and download
-- Local workspace (desktop): browse/edit files and run PATH commands inside a confined directory; unavailable on mobile and in the browser
+- Local workspace (desktop): browse/edit files, run PATH or explicit shell commands and create per-task git worktrees inside a confined directory; unavailable on mobile and in the browser
 - Skills / Rules / MCP / SkillHub: enabled rules and skills are injected into the system prompt; MCP tools participate in chat
 - Workbench: notes, tasks, memories, automations (Cron)
 - Agent teams: multi-role goal decomposition, parallel execution, run history and cost
@@ -144,4 +144,4 @@ Mobile artifacts require signing certificates; add them to the Tauri mobile pipe
 
 - Upstream channel keys are encrypted with AES-GCM; user API keys are stored only as hashes plus a prefix
 - Payment callbacks verify signature and amount; fulfilment is idempotent
-- Cloud workspaces only store and browse files; the desktop local workspace confines files and commands to the app data directory, accepts PATH program names only and never uses a shell
+- Cloud workspaces only store and browse files; the desktop local workspace confines files and commands to the app data directory: direct execution accepts PATH program names only, shell mode is explicit, and both run with a confined cwd; git worktrees live under `.worktrees/`

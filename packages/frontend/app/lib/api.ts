@@ -483,10 +483,15 @@ export const api = {
 	memories: {
 		list: () => request<{ memories: MemoryRow[] }>("/api/memories"),
 		upsert: (data: { key: string; content: string }) =>
-			request<{ memory: MemoryRow }>("/api/memories", {
+			request<{
+				memory: MemoryRow;
+				conflict: { previous: string; previous_updated_at: string } | null;
+			}>("/api/memories", {
 				method: "POST",
 				body: JSON.stringify(data),
 			}),
+		versions: (id: string) =>
+			request<{ versions: MemoryVersionRow[] }>(`/api/memories/${id}/versions`),
 		remove: (id: string) =>
 			request<{ ok: boolean }>(`/api/memories/${id}`, { method: "DELETE" }),
 	},
@@ -954,6 +959,15 @@ export interface MemoryRow {
 	key: string;
 	content: string;
 	updated_at: string;
+}
+
+export interface MemoryVersionRow {
+	id: string;
+	memory_id: string;
+	user_id: string;
+	key: string;
+	content: string;
+	created_at: string;
 }
 
 export interface AutomationRow {

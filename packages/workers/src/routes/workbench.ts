@@ -137,12 +137,35 @@ memoriesRoutes.post("/", async (c) => {
 	if (!user) throw unauthorized();
 	const body = (await c.req.json()) as { key?: string; content?: string };
 	if (!body.key || !body.content) throw badRequest("key 与 content 必填");
-	const memory = await repo(c.env).memories.upsert({
-		user_id: user.id,
-		key: body.key,
-		content: body.content,
-	});
-	return c.json({ memory });
+	const key = body.key.trim();
+	const content = body.content.trim();
+	const r = repo(c.env);
+	const existing = await r.memories.findByKey(user.id, key);
+	let conflict: { previous: string; previous_updated_at: string } | null = null;
+	if (existing && existing.content !== content) {
+		await r.memoryVersions.create({
+			memory_id: existing.id,
+			user_id: user.id,
+			key,
+			content: existing.content,
+		});
+		conflict = {
+			previous: existing.content,
+			previous_updated_at: existing.updated_at,
+		};
+	}
+	const memory = await r.memories.upsert({ user_id: user.id, key, content });
+	return c.json({ memory, conflict });
+});
+
+memoriesRoutes.get("/:id/versions", async (c) => {
+	const user = c.get("user");
+	if (!user) throw unauthorized();
+	const r = repo(c.env);
+	const list = await r.memories.list(user.id);
+	const memory = list.find((m) => m.id === c.req.param("id"));
+	if (!memory) throw notFound("记忆不存在");
+	return c.json({ versions: await r.memoryVersions.listByMemory(memory.id) });
 });
 
 memoriesRoutes.delete("/:id", async (c) => {
@@ -152,6 +175,7 @@ memoriesRoutes.delete("/:id", async (c) => {
 	const list = await r.memories.list(user.id);
 	const memory = list.find((m) => m.id === c.req.param("id"));
 	if (!memory) throw notFound("记忆不存在");
+	await r.memoryVersions.deleteByMemory(memory.id);
 	await r.memories.delete(memory.id);
 	return c.json({ ok: true });
 });

@@ -32,6 +32,9 @@ export default function LocalWorkspace() {
 	const [program, setProgram] = useState("");
 	const [args, setArgs] = useState("");
 	const [result, setResult] = useState<LocalCommandResult | null>(null);
+	const [shellCommand, setShellCommand] = useState("");
+	const [shellResult, setShellResult] = useState<LocalCommandResult | null>(null);
+	const [worktreeName, setWorktreeName] = useState("");
 
 	const { data: root } = useQuery({
 		queryKey: ["local-root"],
@@ -67,6 +70,26 @@ export default function LocalWorkspace() {
 		onSuccess: () => {
 			toaster.success({ title: "已创建", description: newFile.trim() });
 			setNewFile("");
+			qc.invalidateQueries({ queryKey: ["local"] });
+		},
+		onError: (err: Error) => toaster.error({ title: "创建失败", description: err.message }),
+	});
+
+	const runShell = useMutation({
+		mutationFn: () => localAgent.shell(shellCommand.trim(), path),
+		onSuccess: (res) => {
+			setShellResult(res);
+			qc.invalidateQueries({ queryKey: ["local"] });
+		},
+		onError: (err: Error) => toaster.error({ title: "执行失败", description: err.message }),
+	});
+
+	const createWorktree = useMutation({
+		mutationFn: () => localAgent.worktree(worktreeName.trim()),
+		onSuccess: (relative) => {
+			toaster.success({ title: "已创建隔离 worktree", description: relative });
+			setWorktreeName("");
+			setPath(relative);
 			qc.invalidateQueries({ queryKey: ["local"] });
 		},
 		onError: (err: Error) => toaster.error({ title: "创建失败", description: err.message }),
@@ -270,6 +293,71 @@ export default function LocalWorkspace() {
 						</Code>
 					</Box>
 				)}
+			</Box>
+
+			<Box borderWidth={1} rounded="2xl" p={4}>
+				<HStack justify="space-between" mb={2}>
+					<Text fontWeight="semibold">Shell 命令</Text>
+					<Badge colorPalette="red">支持管道与重定向</Badge>
+				</HStack>
+				<Text fontSize="xs" color="fg.muted" mb={2}>
+					通过系统 shell 执行，工作目录限制在当前工作区；请只运行你信任的命令。
+				</Text>
+				<HStack>
+					<Input
+						size="sm"
+						flex="1"
+						placeholder="如 git init && git status --short | head"
+						value={shellCommand}
+						onChange={(e) => setShellCommand(e.target.value)}
+					/>
+					<Button
+						size="sm"
+						disabled={!shellCommand.trim() || runShell.isPending}
+						onClick={() => runShell.mutate()}
+					>
+						运行
+					</Button>
+				</HStack>
+				{shellResult && (
+					<Box mt={3}>
+						<Text fontSize="xs" color="fg.muted" mb={1}>
+							exit {shellResult.code}
+						</Text>
+						<Code
+							display="block"
+							whiteSpace="pre-wrap"
+							p={2}
+							rounded="md"
+							fontSize="xs"
+							maxH="300px"
+							overflowY="auto"
+						>
+							{shellResult.stdout || shellResult.stderr || "(无输出)"}
+						</Code>
+					</Box>
+				)}
+				<HStack mt={4} flexWrap="wrap">
+					<Text fontSize="sm">隔离 Worktree</Text>
+					<Input
+						size="sm"
+						w="200px"
+						placeholder="任务名，如 agent-task-1"
+						value={worktreeName}
+						onChange={(e) => setWorktreeName(e.target.value)}
+					/>
+					<Button
+						size="sm"
+						variant="outline"
+						disabled={!worktreeName.trim() || createWorktree.isPending}
+						onClick={() => createWorktree.mutate()}
+					>
+						创建
+					</Button>
+					<Text fontSize="xs" color="fg.muted">
+						根目录需先执行 git init；每个任务在 .worktrees/ 下独立检出。
+					</Text>
+				</HStack>
 			</Box>
 		</VStack>
 	);

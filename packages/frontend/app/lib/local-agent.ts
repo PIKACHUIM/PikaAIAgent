@@ -29,6 +29,9 @@ export const localAgent = {
 		invoke<void>("local_write_file", { path, content }),
 	run: (program: string, args: string[], cwd: string) =>
 		invoke<LocalCommandResult>("local_run_command", { program, args, cwd }),
+	shell: (command: string, cwd: string) =>
+		invoke<LocalCommandResult>("local_run_shell", { command, cwd }),
+	worktree: (name: string) => invoke<string>("local_git_worktree", { name }),
 };
 
 export function parentPath(path: string): string {

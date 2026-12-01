@@ -7,6 +7,7 @@ import {
 	HStack,
 	Input,
 	SimpleGrid,
+	Spinner,
 	Text,
 	Textarea,
 	VStack,
@@ -16,6 +17,7 @@ import { Link } from "react-router";
 import { api } from "~/client";
 import { useAuthStore } from "~/stores/auth";
 import { toaster } from "~/components/ui/toaster";
+import type { MemoryRow } from "~/lib/api";
 
 type Tab = "today" | "notes" | "tasks" | "project" | "memory" | "automation";
 
@@ -373,12 +375,21 @@ function MemoryPanel() {
 	const [content, setContent] = useState("");
 	const upsert = useMutation({
 		mutationFn: () => api.memories.upsert({ key, content }),
-		onSuccess: () => {
+		onSuccess: (res) => {
 			setKey("");
 			setContent("");
 			qc.invalidateQueries({ queryKey: ["memories"] });
-			toaster.success({ title: "已保存" });
+			if (res.conflict) {
+				toaster.create({
+					type: "warning",
+					title: "已覆盖同名记忆",
+					description: `旧值：${res.conflict.previous}`,
+				});
+			} else {
+				toaster.success({ title: "已保存" });
+			}
 		},
+		onError: (e: Error) => toaster.error({ title: "保存失败", description: e.message }),
 	});
 	const remove = useMutation({
 		mutationFn: (id: string) => api.memories.remove(id),
@@ -388,7 +399,7 @@ function MemoryPanel() {
 		<VStack align="stretch" gap={3}>
 			<Box borderWidth={1} rounded="2xl" p={4}>
 				<Text fontSize="xs" color="fg.muted" mb={2}>
-					记忆会在每次对话中注入系统提示（同名 key 覆盖）。
+					记忆会在每次对话中注入系统提示；同名 key 覆盖时保留历史版本并提示旧值。
 				</Text>
 				<Input
 					size="sm"
@@ -404,22 +415,66 @@ function MemoryPanel() {
 					value={content}
 					onChange={(e) => setContent(e.target.value)}
 				/>
-				<Button size="sm" mt={2} disabled={!key.trim() || !content.trim()} onClick={() => upsert.mutate()}>
+				<Button
+					size="sm"
+					mt={2}
+					disabled={!key.trim() || !content.trim() || upsert.isPending}
+					onClick={() => upsert.mutate()}
+				>
 					保存记忆
 				</Button>
 			</Box>
 			{(data?.memories ?? []).map((m) => (
-				<HStack key={m.id} borderWidth={1} rounded="xl" p={3} justify="space-between">
-					<VStack align="start" gap={0}>
-						<Badge>{m.key}</Badge>
-						<Text fontSize="sm">{m.content}</Text>
-					</VStack>
-					<Button size="xs" variant="ghost" colorPalette="red" onClick={() => remove.mutate(m.id)}>
+				<MemoryItem key={m.id} memory={m} onRemove={() => remove.mutate(m.id)} />
+			))}
+		</VStack>
+	);
+}
+
+function MemoryItem(props: { memory: MemoryRow; onRemove: () => void }) {
+	const [open, setOpen] = useState(false);
+	const { data, isLoading } = useQuery({
+		queryKey: ["memory-versions", props.memory.id],
+		queryFn: () => api.memories.versions(props.memory.id),
+		enabled: open,
+	});
+	return (
+		<Box borderWidth={1} rounded="xl" p={3}>
+			<HStack justify="space-between">
+				<VStack align="start" gap={0}>
+					<Badge>{props.memory.key}</Badge>
+					<Text fontSize="sm">{props.memory.content}</Text>
+				</VStack>
+				<HStack gap={1}>
+					<Button size="xs" variant="ghost" onClick={() => setOpen(!open)}>
+						{open ? "收起历史" : "历史"}
+					</Button>
+					<Button size="xs" variant="ghost" colorPalette="red" onClick={props.onRemove}>
 						删除
 					</Button>
 				</HStack>
-			))}
-		</VStack>
+			</HStack>
+			{open && (
+				<VStack align="stretch" gap={1} mt={2} bg="bg.subtle" rounded="lg" p={2}>
+					{isLoading && <Spinner size="xs" />}
+					{(data?.versions ?? []).map((v) => (
+						<Box key={v.id}>
+							<Text fontSize="xs" color="fg.muted">
+								{v.created_at.slice(0, 19).replace("T", " ")}
+							</Text>
+							<Text fontSize="sm" whiteSpace="pre-wrap">
+								{v.content}
+							</Text>
+						</Box>
+					))}
+					{!isLoading && !data?.versions?.length && (
+						<Text fontSize="xs" color="fg.muted">
+							暂无历史版本
+						</Text>
+					)}
+				</VStack>
+			)}
+		</Box>
 	);
 }
 

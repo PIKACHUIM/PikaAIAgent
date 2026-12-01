@@ -169,6 +169,89 @@ fn local_run_command(
   })
 }
 
+fn sanitize_name(name: &str) -> Result<String, String> {
+  let cleaned: String = name
+    .chars()
+    .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
+    .collect();
+  if cleaned.is_empty() {
+    return Err("名称只能包含字母、数字、- 和 _".into());
+  }
+  Ok(cleaned.chars().take(48).collect())
+}
+
+#[tauri::command]
+fn local_run_shell(
+  app: tauri::AppHandle,
+  command: String,
+  cwd: String,
+) -> Result<CommandResult, String> {
+  if command.trim().is_empty() {
+    return Err("命令不能为空".into());
+  }
+  if command.len() > 8192 {
+    return Err("命令过长".into());
+  }
+  let root = local_root(&app)?;
+  let workdir = if cwd.trim().is_empty() {
+    root
+  } else {
+    resolve_existing(&root, &cwd)?
+  };
+  if !workdir.is_dir() {
+    return Err("工作目录无效".into());
+  }
+  #[cfg(windows)]
+  let output = std::process::Command::new("cmd")
+    .args(["/C", &command])
+    .current_dir(&workdir)
+    .output();
+  #[cfg(not(windows))]
+  let output = std::process::Command::new("sh")
+    .args(["-lc", &command])
+    .current_dir(&workdir)
+    .output();
+  let output = output.map_err(|e| format!("执行失败：{e}"))?;
+  Ok(CommandResult {
+    code: output.status.code().unwrap_or(-1),
+    stdout: truncate(output.stdout),
+    stderr: truncate(output.stderr),
+  })
+}
+
+/// 为一次任务创建隔离的 git worktree（根目录需先 git init）
+#[tauri::command]
+fn local_git_worktree(app: tauri::AppHandle, name: String) -> Result<String, String> {
+  let root = local_root(&app)?;
+  let safe = sanitize_name(&name)?;
+  let worktrees = root.join(".worktrees");
+  fs::create_dir_all(&worktrees).map_err(|e| e.to_string())?;
+  let target = worktrees.join(&safe);
+  if target.exists() {
+    return Err("同名 worktree 已存在".into());
+  }
+  let branch = format!("pika/{safe}");
+  let output = std::process::Command::new("git")
+    .arg("-C")
+    .arg(&root)
+    .args([
+      "worktree",
+      "add",
+      "-b",
+      &branch,
+      target.to_string_lossy().as_ref(),
+    ])
+    .output()
+    .map_err(|e| format!("执行 git 失败：{e}"))?;
+  if !output.status.success() {
+    let err = String::from_utf8_lossy(&output.stderr).to_string();
+    return Err(format!(
+      "创建 worktree 失败（根目录需为 git 仓库，可先执行 git init）：{err}"
+    ));
+  }
+  Ok(format!(".worktrees/{safe}"))
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
   tauri::Builder::default()
@@ -177,7 +260,9 @@ pub fn run() {
       local_list_dir,
       local_read_file,
       local_write_file,
-      local_run_command
+      local_run_command,
+      local_run_shell,
+      local_git_worktree
     ])
     .setup(|app| {
       #[cfg(mobile)]
@@ -213,6 +298,13 @@ mod tests {
     let root = std::env::temp_dir();
     assert!(normalize_join(&root, "../escape.txt").is_err());
     assert!(normalize_join(&root, "notes/../../escape.txt").is_err());
+  }
+
+  #[test]
+  fn sanitizes_worktree_names() {
+    assert_eq!(super::sanitize_name("agent-1_task").unwrap(), "agent-1_task");
+    assert_eq!(super::sanitize_name("../../etc").unwrap(), "etc");
+    assert!(super::sanitize_name("..").is_err());
   }
 
   #[test]

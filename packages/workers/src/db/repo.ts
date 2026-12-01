@@ -19,6 +19,7 @@ import type {
 	McpServer,
 	Memory,
 	Note,
+	MemoryVersion,
 	PaymentOrder,
 	MediaJob,
 	Model,
@@ -1436,6 +1437,35 @@ export class Repo {
 		},
 	};
 
+	memoryVersions = {
+		listByMemory: async (memoryId: string): Promise<MemoryVersion[]> =>
+			this.db
+				.selectFrom("memory_versions")
+				.selectAll()
+				.where("memory_id", "=", memoryId)
+				.orderBy("created_at", "desc")
+				.execute(),
+
+		create: async (data: {
+			memory_id: string;
+			user_id: string;
+			key: string;
+			content: string;
+		}): Promise<MemoryVersion> =>
+			this.db
+				.insertInto("memory_versions")
+				.values({ id: uid("memv"), ...data, created_at: now() })
+				.returningAll()
+				.executeTakeFirstOrThrow(),
+
+		deleteByMemory: async (memoryId: string): Promise<void> => {
+			await this.db
+				.deleteFrom("memory_versions")
+				.where("memory_id", "=", memoryId)
+				.execute();
+		},
+	};
+
 	memories = {
 		list: async (userId: string): Promise<Memory[]> =>
 			this.db
@@ -1478,6 +1508,14 @@ export class Repo {
 				.returningAll()
 				.executeTakeFirstOrThrow();
 		},
+
+		findByKey: async (userId: string, key: string): Promise<Memory | null> =>
+			(await this.db
+				.selectFrom("memories")
+				.selectAll()
+				.where("user_id", "=", userId)
+				.where("key", "=", key)
+				.executeTakeFirst()) ?? null,
 
 		delete: async (id: string): Promise<void> => {
 			await this.db.deleteFrom("memories").where("id", "=", id).execute();
