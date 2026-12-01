@@ -1,107 +1,346 @@
+/**
+ * 前端 API 门面：保持与既有组件调用方式一致，底层走 REST/SSE
+ */
+
 import {
-	createClient,
-	type Interceptor,
-	Code,
-	ConnectError,
-} from "@connectrpc/connect";
-import { createConnectTransport } from "@connectrpc/connect-web";
-import { ChatService } from "~/gen/chat/v1/chat_pb";
-import { AuthService } from "~/gen/auth/v1/auth_pb";
+	api,
+	configureAuth,
+	type ApiConversation,
+	type ApiFile,
+	type ApiMessage,
+	type ApiUser,
+	type TokenResponse,
+	streamPost,
+} from "~/lib/api";
+import { Feature } from "~/enums";
 import { useAuthStore } from "~/stores/auth";
-import { FileService } from "~/gen/file/v1/file_pb";
+import { useModelsStore } from "~/stores/models";
+import type {
+	ChatFile,
+	Conversation,
+	File,
+	Message,
+	SearchResult,
+	StreamChatCompletionRequest,
+	User,
+} from "~/types";
 
-// 刷新token相关状态
-let isRefreshing = false;
-let refreshPromise: Promise<void> | null = null;
+/* ------------------------------ 状态桥接 ------------------------------ */
 
-// 添加认证头的拦截器
-const authInterceptor: Interceptor = (next) => async (req) => {
-	const token = useAuthStore.getState().token;
-	if (token) {
-		req.header.append("Authorization", `Bearer ${token}`);
-	}
-	return await next(req);
-};
-
-// 处理认证失败并自动刷新token的拦截器
-const refreshTokenInterceptor: Interceptor = (next) => async (req) => {
-	try {
-		return await next(req);
-	} catch (error) {
-		// 只处理认证失败的错误
+configureAuth({
+	provider: () => {
+		const { token, refreshToken } = useAuthStore.getState();
+		return { access: token, refresh: refreshToken };
+	},
+	onTokens: (state) => {
+		const current = useAuthStore.getState();
+		if (state.access && state.refresh) {
+			current.updateToken(state.access, state.refresh);
+		}
+	},
+	onLogout: () => {
+		useAuthStore.getState().signOut();
 		if (
-			!(error instanceof ConnectError && error.code === Code.Unauthenticated)
+			typeof window !== "undefined" &&
+			!window.location.pathname.startsWith("/signin")
 		) {
-			throw error;
+			window.location.href = "/signin";
 		}
-
-		const authState = useAuthStore.getState();
-		const refreshToken = authState.refreshToken;
-
-		// 如果没有刷新token，无法自动刷新，直接抛出错误
-		if (!refreshToken) {
-			throw error;
-		}
-
-		// 如果已经在刷新token，等待刷新完成后重试请求
-		if (isRefreshing && refreshPromise) {
-			await refreshPromise;
-			// 更新请求头中的token
-			req.header.set(
-				"Authorization",
-				`Bearer ${useAuthStore.getState().token}`,
-			);
-			return await next(req);
-		}
-
-		// 开始刷新token
-		isRefreshing = true;
-		try {
-			// 创建一个Promise来处理token刷新
-			refreshPromise = new Promise((resolve, reject) => {
-				authClient
-					.refreshToken({ refreshToken })
-					.then((response) => {
-						authState.signIn(
-							response.accessToken,
-							response.refreshToken,
-							response.user!,
-						);
-						resolve();
-					})
-					.catch((refreshError) => {
-						authState.signOut();
-						window.location.href = "/signin";
-						reject(refreshError);
-					})
-					.finally(() => {
-						isRefreshing = false;
-						refreshPromise = null;
-					});
-			});
-
-			await refreshPromise;
-
-			// 刷新成功后更新当前请求的token并重试
-			req.header.set(
-				"Authorization",
-				`Bearer ${useAuthStore.getState().token}`,
-			);
-			return await next(req);
-		} catch (refreshError) {
-			// 刷新失败，抛出原始错误
-			throw error;
-		}
-	}
-};
-
-export const transport = createConnectTransport({
-	baseUrl: import.meta.env.PROD
-		? import.meta.env.VITE_API_URL
-		: "http://localhost:8787",
-	interceptors: [authInterceptor, refreshTokenInterceptor],
+	},
 });
 
-export const chatClient = createClient(ChatService, transport);
-export const authClient = createClient(AuthService, transport);
-export const fileClient = createClient(FileService, transport);
+export function mapUser(u: ApiUser): User {
+	return {
+		id: u.id,
+		email: u.email,
+		username: u.username,
+		avatar: u.avatar ?? "",
+		role: u.role,
+		status: u.status,
+		groupId: u.group_id,
+		balanceMicros: u.balance_micros,
+		emailVerified: u.email_verified,
+		createdAt: u.created_at,
+	};
+}
+
+export function mapConversation(c: ApiConversation): Conversation {
+	return {
+		id: c.id,
+		userId: c.user_id,
+		title: c.title,
+		starred: Boolean(c.starred),
+		createdAt: c.created_at,
+		updatedAt: c.updated_at,
+	};
+}
+
+function safeParse<T>(raw: string | null, fallback: T): T {
+	if (!raw) return fallback;
+	try {
+		return JSON.parse(raw) as T;
+	} catch {
+		return fallback;
+	}
+}
+
+export function mapMessage(m: ApiMessage): Message {
+	return {
+		id: m.id,
+		userId: m.user_id,
+		conversationId: m.conversation_id,
+		role: m.role,
+		message: m.message,
+		model: m.model ?? undefined,
+		files: safeParse<ChatFile[]>(m.files, []),
+		generatedImageUrls: safeParse<string[]>(m.generated_image_urls, []),
+		searchResults: safeParse<SearchResult[]>(m.search_results, []),
+		createdAt: m.created_at,
+		updatedAt: m.updated_at,
+	};
+}
+
+export function mapFile(f: ApiFile): File {
+	return {
+		id: f.id,
+		url: f.url,
+		fileName: f.file_name,
+		mimeType: f.mime_type,
+		size: f.size,
+		userId: "",
+		createdAt: new Date().toISOString(),
+	};
+}
+
+export interface AuthResult {
+	accessToken: string;
+	refreshToken: string;
+	user: User;
+}
+
+function applyTokens(res: TokenResponse): AuthResult {
+	const user = mapUser(res.user);
+	useAuthStore.getState().signIn(res.access_token, res.refresh_token, user);
+	return {
+		accessToken: res.access_token,
+		refreshToken: res.refresh_token,
+		user,
+	};
+}
+
+/* ------------------------------- 聊天 ------------------------------- */
+
+export interface StreamChunk {
+	message?: string;
+	generatedImageUrls?: string[];
+	searchResults?: SearchResult[];
+	runningFeature?: number;
+}
+
+export const chatClient = {
+	async listConversations(_args: Record<string, never> = {}) {
+		const res = await api.listConversations();
+		return { conversations: res.conversations.map(mapConversation) };
+	},
+
+	async createConversation(args: { initialMessage?: string }) {
+		const title = args.initialMessage?.slice(0, 40);
+		const res = await api.createConversation(title);
+		return { conversation: mapConversation(res.conversation) };
+	},
+
+	async listMessages(args: { conversationId: string }) {
+		const res = await api.getConversation(args.conversationId);
+		return { messages: res.messages.map(mapMessage) };
+	},
+
+	async updateConversation(args: {
+		conversationId: string;
+		title?: string;
+		starred?: boolean;
+		conversation?: unknown;
+	}) {
+		const res = await api.patchConversation(args.conversationId, {
+			title: args.title,
+			starred: args.starred,
+		});
+		return { conversation: mapConversation(res.conversation) };
+	},
+
+	async deleteConversation(args: { conversationId: string }) {
+		return api.deleteConversation(args.conversationId);
+	},
+
+	async deleteMessage(args: { messageId: string }) {
+		return api.deleteMessage(args.messageId);
+	},
+
+	/** SSE 流式对话；勾选「生成图片」时改走图像接口 */
+	async *streamChatCompletion(
+		req: StreamChatCompletionRequest,
+		opts?: { signal?: AbortSignal },
+	): AsyncGenerator<StreamChunk> {
+		if (req.features?.includes(Feature.GENERATE_IMAGE)) {
+			const models = useModelsStore.getState().models;
+			const imageModel =
+				models.find((m) => m.capabilities?.image)?.name ?? "gpt-image-1";
+			yield { message: "正在生成图片，请稍候…", runningFeature: Feature.GENERATE_IMAGE };
+			const res = await api.generateImage({
+				model: imageModel,
+				prompt: req.message,
+				n: 1,
+			});
+			const urls = res.data.map((d) => d.url);
+			yield { message: "", generatedImageUrls: urls, runningFeature: Feature.UNSPECIFIED };
+			return;
+		}
+
+		const model =
+			req.model ??
+			useModelsStore.getState().selectedModel ??
+			useModelsStore.getState().models.find((m) => m.capabilities?.chat)?.name;
+
+		if (!model) {
+			throw new Error("没有可用模型，请联系管理员在后台配置模型与渠道");
+		}
+
+		const res = await streamPost(
+			"/api/chat/completions",
+			{
+				conversation_id:
+					req.conversationId === "default" ? undefined : req.conversationId,
+				message: req.message,
+				model,
+				files: req.files?.length ? req.files : undefined,
+			},
+			opts?.signal,
+		);
+
+		const reader = res.body?.getReader();
+		if (!reader) throw new Error("响应流不可用");
+		const decoder = new TextDecoder();
+		let buffer = "";
+
+		while (true) {
+			const { done, value } = await reader.read();
+			if (done) break;
+			buffer += decoder.decode(value, { stream: true });
+			const parts = buffer.split("\n\n");
+			buffer = parts.pop() ?? "";
+			for (const part of parts) {
+				const line = part.split("\n").find((l) => l.startsWith("data:"));
+				if (!line) continue;
+				const payload = line.slice(5).trim();
+				if (!payload || payload === "[DONE]") continue;
+				try {
+					const evt = JSON.parse(payload) as { type?: string; text?: string };
+					if (evt.type === "delta" && evt.text) {
+						yield { message: evt.text };
+					}
+					if (evt.type === "done") {
+						yield { runningFeature: Feature.UNSPECIFIED };
+					}
+				} catch {
+					/* 忽略无法解析的事件 */
+				}
+			}
+		}
+	},
+};
+
+/* ------------------------------- 认证 ------------------------------- */
+
+export const authClient = {
+	async signUp(args: { email: string; username: string; password: string }) {
+		return api.signup(args);
+	},
+
+	async sendVerificationCode(args: { email: string; type: "signup" | "signin" }) {
+		return api.sendCode(args);
+	},
+
+	async verifyAccount(args: { email: string; code: string }) {
+		return applyTokens(await api.verify(args));
+	},
+
+	async signInWithEmailPassword(args: { email: string; password: string }) {
+		return applyTokens(await api.signin(args));
+	},
+
+	async signInWithEmailCode(args: { email: string; code: string }) {
+		return applyTokens(await api.signinCode(args));
+	},
+
+	async refreshToken(args: { refreshToken: string }) {
+		return applyTokens(await api.refresh(args.refreshToken));
+	},
+
+	async signOut(args: { refreshToken?: string | null } = {}) {
+		try {
+			await api.signout(args.refreshToken ?? null);
+		} finally {
+			useAuthStore.getState().signOut();
+		}
+		return { ok: true };
+	},
+
+	async getLoginQrCode(_args: Record<string, never> = {}) {
+		const res = await api.qrCreate();
+		return { qrCodeId: res.content, content: res.content, expiresIn: res.expires_in };
+	},
+
+	async checkQrCodeLoginStatus(args: { qrCodeId?: string; content?: string }) {
+		const id = args.qrCodeId ?? args.content ?? "";
+		const res = await api.qrStatus(id);
+		if (res.status === "CONFIRMED") {
+			const tokens = applyTokens(await api.qrConsume(id));
+			return {
+				status: res.status,
+				accessToken: tokens.accessToken,
+				refreshToken: tokens.refreshToken,
+				user: tokens.user,
+			};
+		}
+		return {
+			status: res.status,
+			accessToken: undefined as string | undefined,
+			refreshToken: undefined as string | undefined,
+			user: undefined as User | undefined,
+		};
+	},
+
+	async confirmQrCodeLogin(args: { qrCodeId?: string; content?: string }) {
+		return api.qrConfirm(args.qrCodeId ?? args.content ?? "");
+	},
+
+	async scanQrCode(args: { qrCodeId?: string; content?: string }) {
+		return api.qrConfirm(args.qrCodeId ?? args.content ?? "");
+	},
+
+	async consumeQrCodeLogin(args: { qrCodeId?: string; content?: string }) {
+		return applyTokens(await api.qrConsume(args.qrCodeId ?? args.content ?? ""));
+	},
+};
+
+/* ------------------------------- 文件 ------------------------------- */
+
+export const fileClient = {
+	async uploadFile(args: {
+		fileName: string;
+		mimeType: string;
+		content: Uint8Array;
+	}) {
+		const blob = new Blob([new Uint8Array(args.content)], {
+			type: args.mimeType,
+		});
+		const file = new File([blob], args.fileName, { type: args.mimeType });
+		const res = await api.upload(file, args.fileName, args.mimeType);
+		return { file: mapFile(res) };
+	},
+
+	async listFiles(_args: Record<string, never> = {}) {
+		return { files: [] as File[] };
+	},
+};
+
+export { api };

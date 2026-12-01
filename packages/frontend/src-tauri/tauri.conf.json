@@ -1,8 +1,8 @@
 {
 	"$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
-	"productName": "openchat",
+	"productName": "Pika AI",
 	"version": "0.1.0",
-	"identifier": "com.openchat.app",
+	"identifier": "com.pika.ai",
 	"build": {
 		"frontendDist": "../build/client",
 		"devUrl": "http://localhost:5173",
@@ -12,7 +12,7 @@
 	"app": {
 		"windows": [
 			{
-				"title": "openchat",
+				"title": "Pika AI",
 				"width": 1000,
 				"height": 800,
 				"resizable": true,

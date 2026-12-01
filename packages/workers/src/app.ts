@@ -1,0 +1,105 @@
+/**
+ * Hono 应用入口：路由挂载、CORS、错误处理
+ */
+
+import { Hono } from "hono";
+import { cors } from "hono/cors";
+import { logger } from "hono/logger";
+import type { HonoApp } from "./types/hono";
+import { ApiError } from "./lib/api-error";
+import { authRoutes } from "./routes/auth";
+import { userRoutes } from "./routes/user";
+import { chatRoutes } from "./routes/chat";
+import { fileRoutes } from "./routes/files";
+import { adminRoutes } from "./routes/admin";
+import { gatewayRoutes } from "./routes/gateway";
+
+const DEFAULT_ORIGINS = [
+	"http://localhost:5173",
+	"http://localhost:4173",
+	"http://tauri.localhost",
+	"tauri://localhost",
+	"https://tauri.localhost",
+	"capacitor://localhost",
+	"ionic://localhost",
+	"http://localhost",
+];
+
+export const app = new Hono<HonoApp>();
+
+app.use("*", logger());
+
+app.use("*", async (c, next) => {
+	c.set("requestId", crypto.randomUUID());
+	c.set("user", null);
+	c.set("apiKeyId", null);
+	await next();
+});
+
+app.use(
+	"*",
+	cors({
+		origin: (origin, c) => {
+			if (!origin) return "*";
+			const raw: string = c.env?.CORS_ORIGINS ?? "";
+			const configured = raw
+				.split(",")
+				.map((s: string) => s.trim())
+				.filter(Boolean);
+			const allowed = configured.length > 0 ? configured : DEFAULT_ORIGINS;
+			return allowed.includes(origin) || allowed.includes("*") ? origin : allowed[0];
+		},
+		allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+		allowHeaders: ["Content-Type", "Authorization", "X-API-Key"],
+		exposeHeaders: ["X-Conversation-Id"],
+		maxAge: 86400,
+	}),
+);
+
+app.get("/api/health", (c) =>
+	c.json({
+		ok: true,
+		app: c.env.APP_NAME ?? "Pika AI",
+		storage: (c.env.STORAGE_DRIVER ?? "d1"),
+		time: new Date().toISOString(),
+	}),
+);
+
+app.get("/api/config", (c) =>
+	c.json({
+		app_name: c.env.APP_NAME ?? "Pika AI",
+		storage_driver: c.env.STORAGE_DRIVER ?? "d1",
+	}),
+);
+
+app.route("/api/auth", authRoutes);
+app.route("/api/user", userRoutes);
+app.route("/api/chat", chatRoutes);
+app.route("/api/files", fileRoutes);
+app.route("/api/admin", adminRoutes);
+app.route("/v1", gatewayRoutes);
+
+app.notFound(async (c) => {
+	const path = new URL(c.req.url).pathname;
+	if (path.startsWith("/api/") || path.startsWith("/v1/")) {
+		return c.json({ error: { code: "not_found", message: "接口不存在" } }, 404);
+	}
+	if (c.env.ASSETS) return c.env.ASSETS.fetch(c.req.raw);
+	return c.json({ error: { code: "not_found", message: "资源不存在" } }, 404);
+});
+
+app.onError((err, c) => {
+	if (err instanceof ApiError) {
+		return c.json(
+			{ error: { code: err.code, message: err.message, details: err.details ?? null } },
+			err.status as 400,
+		);
+	}
+	console.error("[Unhandled]", c.get("requestId"), err);
+	return c.json(
+		{ error: { code: "internal_error", message: "服务器内部错误" } },
+		500,
+	);
+});
+
+export default app;

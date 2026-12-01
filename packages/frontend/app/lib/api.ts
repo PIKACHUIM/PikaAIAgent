@@ -1,0 +1,552 @@
+/**
+ * REST API 客户端（云端 Worker / 本地直连通用）
+ */
+
+export const API_BASE: string =
+	(import.meta.env.VITE_API_URL as string | undefined) ??
+	(import.meta.env.DEV ? "http://localhost:8787" : "");
+
+export interface TokenState {
+	access: string | null;
+	refresh: string | null;
+}
+
+type TokenProvider = () => TokenState;
+type TokenListener = (state: TokenState) => void;
+type LogoutListener = () => void;
+
+let tokenProvider: TokenProvider = () => ({ access: null, refresh: null });
+let tokenListener: TokenListener = () => {};
+let logoutListener: LogoutListener = () => {};
+
+export function configureAuth(opts: {
+	provider: TokenProvider;
+	onTokens: TokenListener;
+	onLogout: LogoutListener;
+}): void {
+	tokenProvider = opts.provider;
+	tokenListener = opts.onTokens;
+	logoutListener = opts.onLogout;
+}
+
+export class ApiError extends Error {
+	constructor(
+		public status: number,
+		public code: string,
+		message: string,
+		public details?: unknown,
+	) {
+		super(message);
+		this.name = "ApiError";
+	}
+}
+
+async function parseError(res: Response): Promise<ApiError> {
+	let message = `请求失败（${res.status}）`;
+	let code = "http_error";
+	let details: unknown;
+	try {
+		const data = (await res.json()) as {
+			error?: { code?: string; message?: string; details?: unknown };
+		};
+		if (data.error) {
+			message = data.error.message ?? message;
+			code = data.error.code ?? code;
+			details = data.error.details;
+		}
+	} catch {
+		/* ignore */
+	}
+	return new ApiError(res.status, code, message, details);
+}
+
+let refreshing: Promise<boolean> | null = null;
+
+async function doRefresh(): Promise<boolean> {
+	const { refresh } = tokenProvider();
+	if (!refresh) return false;
+	const res = await fetch(`${API_BASE}/api/auth/refresh`, {
+		method: "POST",
+		headers: { "content-type": "application/json" },
+		body: JSON.stringify({ refresh_token: refresh }),
+	});
+	if (!res.ok) return false;
+	const data = (await res.json()) as {
+		access_token: string;
+		refresh_token: string;
+	};
+	tokenListener({ access: data.access_token, refresh: data.refresh_token });
+	return true;
+}
+
+export async function request<T>(
+	path: string,
+	init: RequestInit = {},
+	retry = true,
+): Promise<T> {
+	const { access } = tokenProvider();
+	const headers = new Headers(init.headers);
+	if (!(init.body instanceof FormData) && !headers.has("content-type")) {
+		headers.set("content-type", "application/json");
+	}
+	if (access) headers.set("authorization", `Bearer ${access}`);
+
+	const res = await fetch(`${API_BASE}${path}`, { ...init, headers });
+
+	if (res.status === 401 && retry) {
+		refreshing ??= doRefresh().finally(() => {
+			refreshing = null;
+		});
+		const ok = await refreshing;
+		if (ok) return request<T>(path, init, false);
+		logoutListener();
+		throw await parseError(res);
+	}
+	if (!res.ok) throw await parseError(res);
+	if (res.status === 204) return undefined as T;
+	return (await res.json()) as T;
+}
+
+/** 原始 SSE 流式请求，返回 Response（由调用方解析） */
+export async function streamPost(
+	path: string,
+	body: unknown,
+	signal?: AbortSignal,
+): Promise<Response> {
+	const { access } = tokenProvider();
+	const headers = new Headers({ "content-type": "application/json" });
+	if (access) headers.set("authorization", `Bearer ${access}`);
+	const res = await fetch(`${API_BASE}${path}`, {
+		method: "POST",
+		headers,
+		body: JSON.stringify(body),
+		signal,
+	});
+	if (res.status === 401) {
+		refreshing ??= doRefresh().finally(() => {
+			refreshing = null;
+		});
+		const ok = await refreshing;
+		if (ok) return streamPost(path, body, signal);
+		logoutListener();
+	}
+	if (!res.ok) throw await parseError(res);
+	return res;
+}
+
+export const api = {
+	// 认证
+	signup: (data: { email: string; username: string; password: string }) =>
+		request<{ ok: boolean; user_id: string; need_verify: boolean }>(
+			"/api/auth/signup",
+			{ method: "POST", body: JSON.stringify(data) },
+		),
+	sendCode: (data: { email: string; type: "signup" | "signin" }) =>
+		request<{ ok: boolean; expires_in: number }>("/api/auth/send-code", {
+			method: "POST",
+			body: JSON.stringify(data),
+		}),
+	verify: (data: { email: string; code: string }) =>
+		request<TokenResponse>("/api/auth/verify", {
+			method: "POST",
+			body: JSON.stringify(data),
+		}),
+	signin: (data: { email: string; password: string }) =>
+		request<TokenResponse>("/api/auth/signin", {
+			method: "POST",
+			body: JSON.stringify(data),
+		}),
+	signinCode: (data: { email: string; code: string }) =>
+		request<TokenResponse>("/api/auth/signin-code", {
+			method: "POST",
+			body: JSON.stringify(data),
+		}),
+	refresh: (refreshToken: string) =>
+		request<TokenResponse>("/api/auth/refresh", {
+			method: "POST",
+			body: JSON.stringify({ refresh_token: refreshToken }),
+		}),
+	signout: (refreshToken?: string | null) =>
+		request<{ ok: boolean }>("/api/auth/signout", {
+			method: "POST",
+			body: JSON.stringify({ refresh_token: refreshToken }),
+		}),
+	qrCreate: () =>
+		request<{ content: string; expires_in: number }>("/api/auth/qr/create", {
+			method: "POST",
+			body: "{}",
+		}),
+	qrStatus: (content: string) =>
+		request<{ status: string }>(
+			`/api/auth/qr/status?content=${encodeURIComponent(content)}`,
+		),
+	qrConfirm: (content: string) =>
+		request<{ ok: boolean }>("/api/auth/qr/confirm", {
+			method: "POST",
+			body: JSON.stringify({ content }),
+		}),
+	qrConsume: (content: string) =>
+		request<TokenResponse>("/api/auth/qr/consume", {
+			method: "POST",
+			body: JSON.stringify({ content }),
+		}),
+
+	// 用户
+	me: () => request<UserMeResponse>("/api/user/me"),
+	updateMe: (data: {
+		username?: string;
+		avatar?: string;
+		current_password?: string;
+		new_password?: string;
+	}) =>
+		request<{ user: ApiUser }>("/api/user/me", {
+			method: "PATCH",
+			body: JSON.stringify(data),
+		}),
+	usage: (days = 30) => request<UsageResponse>(`/api/user/usage?days=${days}`),
+	ledger: (limit = 50, offset = 0) =>
+		request<{ entries: ApiLedgerEntry[] }>(
+			`/api/user/ledger?limit=${limit}&offset=${offset}`,
+		),
+	subscriptions: () =>
+		request<{ subscriptions: ApiSubscription[]; plans: ApiPlan[] }>(
+			"/api/user/subscriptions",
+		),
+	redeem: (code: string) =>
+		request<{ ok: boolean; user: ApiUser | null }>("/api/user/redeem", {
+			method: "POST",
+			body: JSON.stringify({ code }),
+		}),
+	models: () =>
+		request<{ models: ApiModel[]; rate_multiplier: number }>("/api/user/models"),
+	listApiKeys: () =>
+		request<{ keys: ApiKeyRow[] }>("/api/user/api-keys"),
+	createApiKey: (data: { name?: string; quota_micros?: number; expires_in_days?: number }) =>
+		request<{ id: string; name: string; key: string; prefix: string }>(
+			"/api/user/api-keys",
+			{ method: "POST", body: JSON.stringify(data) },
+		),
+	deleteApiKey: (id: string) =>
+		request<{ ok: boolean }>(`/api/user/api-keys/${id}`, { method: "DELETE" }),
+
+	// 会话
+	listConversations: (limit = 50, offset = 0) =>
+		request<{ conversations: ApiConversation[]; total: number }>(
+			`/api/chat/conversations?limit=${limit}&offset=${offset}`,
+		),
+	createConversation: (title?: string) =>
+		request<{ conversation: ApiConversation }>("/api/chat/conversations", {
+			method: "POST",
+			body: JSON.stringify({ title }),
+		}),
+	getConversation: (id: string) =>
+		request<{ conversation: ApiConversation; messages: ApiMessage[] }>(
+			`/api/chat/conversations/${id}`,
+		),
+	patchConversation: (id: string, data: { title?: string; starred?: boolean }) =>
+		request<{ conversation: ApiConversation }>(`/api/chat/conversations/${id}`, {
+			method: "PATCH",
+			body: JSON.stringify(data),
+		}),
+	deleteConversation: (id: string) =>
+		request<{ ok: boolean }>(`/api/chat/conversations/${id}`, { method: "DELETE" }),
+	deleteMessage: (id: string) =>
+		request<{ ok: boolean }>(`/api/chat/messages/${id}`, { method: "DELETE" }),
+
+	// 文件
+	upload: async (file: File, fileName?: string, mimeType?: string) => {
+		const form = new FormData();
+		form.append("file", file, fileName ?? file.name);
+		return request<ApiFile>("/api/files/upload", { method: "POST", body: form });
+	},
+	uploadBlob: async (blob: Blob, fileName: string, mimeType: string) => {
+		const form = new FormData();
+		form.append("file", new Blob([blob], { type: mimeType }), fileName);
+		return request<ApiFile>("/api/files/upload", { method: "POST", body: form });
+	},
+
+	// 生成
+	generateImage: (data: { model: string; prompt: string; n?: number; size?: string }) =>
+		request<{ created: number; data: Array<{ url: string }> }>(
+			"/v1/images/generations",
+			{ method: "POST", body: JSON.stringify(data) },
+		),
+
+	// 管理端
+	admin: {
+		stats: () => request<AdminStats>("/api/admin/stats"),
+		users: (params: Record<string, string> = {}) =>
+			request<{ users: ApiUser[] }>(
+				`/api/admin/users?${new URLSearchParams(params).toString()}`,
+			),
+		patchUser: (id: string, data: Record<string, unknown>) =>
+			request<{ user: ApiUser }>(`/api/admin/users/${id}`, {
+				method: "PATCH",
+				body: JSON.stringify(data),
+			}),
+		adjustBalance: (id: string, amount_micros: number, notes?: string) =>
+			request<{ user: ApiUser }>(`/api/admin/users/${id}/adjust-balance`, {
+				method: "POST",
+				body: JSON.stringify({ amount_micros, notes }),
+			}),
+		channels: () => request<{ channels: ApiChannel[] }>("/api/admin/channels"),
+		createChannel: (data: Record<string, unknown>) =>
+			request<{ channel: ApiChannel }>("/api/admin/channels", {
+				method: "POST",
+				body: JSON.stringify(data),
+			}),
+		patchChannel: (id: string, data: Record<string, unknown>) =>
+			request<{ channel: ApiChannel }>(`/api/admin/channels/${id}`, {
+				method: "PATCH",
+				body: JSON.stringify(data),
+			}),
+		deleteChannel: (id: string) =>
+			request<{ ok: boolean }>(`/api/admin/channels/${id}`, { method: "DELETE" }),
+		testChannel: (id: string) =>
+			request<{ ok: boolean; status?: number; latency_ms: number; error?: string }>(
+				`/api/admin/channels/${id}/test`,
+				{ method: "POST", body: "{}" },
+			),
+		models: () => request<{ models: ApiAdminModel[] }>("/api/admin/models"),
+		createModel: (data: Record<string, unknown>) =>
+			request<{ model: ApiAdminModel }>("/api/admin/models", {
+				method: "POST",
+				body: JSON.stringify(data),
+			}),
+		patchModel: (id: string, data: Record<string, unknown>) =>
+			request<{ model: ApiAdminModel }>(`/api/admin/models/${id}`, {
+				method: "PATCH",
+				body: JSON.stringify(data),
+			}),
+		deleteModel: (id: string) =>
+			request<{ ok: boolean }>(`/api/admin/models/${id}`, { method: "DELETE" }),
+		groups: () => request<{ groups: ApiGroup[] }>("/api/admin/groups"),
+		upsertGroup: (data: Record<string, unknown>) =>
+			request<{ group: ApiGroup }>("/api/admin/groups", {
+				method: "POST",
+				body: JSON.stringify(data),
+			}),
+		deleteGroup: (id: string) =>
+			request<{ ok: boolean }>(`/api/admin/groups/${id}`, { method: "DELETE" }),
+		plans: () => request<{ plans: ApiPlan[] }>("/api/admin/plans"),
+		createPlan: (data: Record<string, unknown>) =>
+			request<{ plan: ApiPlan }>("/api/admin/plans", {
+				method: "POST",
+				body: JSON.stringify(data),
+			}),
+		deletePlan: (id: string) =>
+			request<{ ok: boolean }>(`/api/admin/plans/${id}`, { method: "DELETE" }),
+		redeemCodes: () => request<{ codes: ApiRedeemCode[] }>("/api/admin/redeem-codes"),
+		createRedeemCodes: (data: Record<string, unknown>) =>
+			request<{ codes: string[] }>("/api/admin/redeem-codes", {
+				method: "POST",
+				body: JSON.stringify(data),
+			}),
+		usage: (limit = 100, offset = 0) =>
+			request<{ logs: ApiUsageLog[] }>(
+				`/api/admin/usage?limit=${limit}&offset=${offset}`,
+			),
+		settings: () => request<{ settings: Record<string, string> }>("/api/admin/settings"),
+		saveSettings: (data: Record<string, string>) =>
+			request<{ ok: boolean }>("/api/admin/settings", {
+				method: "PUT",
+				body: JSON.stringify(data),
+			}),
+	},
+};
+
+/* ------------------------------ 类型定义 ------------------------------ */
+
+export interface TokenResponse {
+	access_token: string;
+	refresh_token: string;
+	token_type: string;
+	expires_in: number;
+	user: ApiUser;
+}
+
+export interface ApiUser {
+	id: string;
+	email: string;
+	username: string;
+	avatar: string;
+	role: "user" | "admin";
+	status: "active" | "suspended" | "banned";
+	group_id: string | null;
+	balance_micros: number;
+	email_verified: boolean;
+	created_at: string;
+}
+
+export interface UserMeResponse {
+	user: ApiUser;
+	rate_multiplier: number;
+	subscriptions: Array<{
+		id: string;
+		plan_id: string;
+		expires_at: string;
+		remaining_quota_micros: number;
+	}>;
+}
+
+export interface ApiConversation {
+	id: string;
+	user_id: string;
+	title: string;
+	starred: number;
+	created_at: string;
+	updated_at: string;
+}
+
+export interface ApiMessage {
+	id: string;
+	user_id: string;
+	conversation_id: string;
+	role: string;
+	message: string;
+	model: string | null;
+	usage: string | null;
+	files: string | null;
+	generated_image_urls: string | null;
+	search_results: string | null;
+	created_at: string;
+	updated_at: string;
+}
+
+export interface ApiFile {
+	id: string;
+	url: string;
+	file_name: string;
+	mime_type: string;
+	size: number;
+}
+
+export interface ApiModel {
+	id: string;
+	name: string;
+	display_name: string;
+	capabilities: Record<string, boolean>;
+	rate_multiplier: number;
+	input_price_per_m_tokens_micros: number;
+	output_price_per_m_tokens_micros: number;
+	per_request_price_micros: number | null;
+}
+
+export interface ApiAdminModel {
+	id: string;
+	name: string;
+	display_name: string;
+	channel_id: string;
+	capabilities: string;
+	input_price_per_m_tokens: number;
+	output_price_per_m_tokens: number;
+	per_request_price: number | null;
+	enabled: number;
+}
+
+export interface ApiChannel {
+	id: string;
+	name: string;
+	type: string;
+	base_url: string;
+	weight: number;
+	status: string;
+	supported_models: string;
+	error_message: string | null;
+	tested_at: string | null;
+}
+
+export interface ApiGroup {
+	id: string;
+	name: string;
+	rate_multiplier: number;
+	available_models: string | null;
+}
+
+export interface ApiPlan {
+	id: string;
+	name: string;
+	price_micros: number;
+	period_days: number;
+	included_quota_micros: number;
+	available_models: string | null;
+	available_groups: string | null;
+}
+
+export interface ApiRedeemCode {
+	id: string;
+	code: string;
+	code_type: string;
+	value_micros: number | null;
+	plan_id: string | null;
+	max_uses: number | null;
+	uses: number;
+	status: string;
+	expires_at: string | null;
+}
+
+export interface ApiUsageLog {
+	id: string;
+	user_id: string;
+	model: string;
+	request_tokens: number;
+	response_tokens: number;
+	cost_micros: number;
+	status: string;
+	created_at: string;
+}
+
+export interface ApiKeyRow {
+	id: string;
+	name: string;
+	prefix: string;
+	status: string;
+	quota_micros: number | null;
+	expires_at: string | null;
+	last_used_at: string | null;
+	created_at: string;
+}
+
+export interface ApiLedgerEntry {
+	id: string;
+	entry_type: string;
+	amount_micros: number;
+	balance_before_micros: number;
+	balance_after_micros: number;
+	notes: string | null;
+	created_at: string;
+}
+
+export interface ApiSubscription {
+	id: string;
+	plan_id: string;
+	started_at: string;
+	expires_at: string;
+	remaining_quota_micros: number;
+}
+
+export interface UsageResponse {
+	summary: {
+		total_cost_micros: number;
+		total_request_tokens: number;
+		total_response_tokens: number;
+		requests: number;
+	};
+	logs: ApiUsageLog[];
+}
+
+export interface AdminStats {
+	counts: {
+		users: number;
+		admins: number;
+		active_users: number;
+		models: number;
+		enabled_models: number;
+		channels: number;
+		active_channels: number;
+		api_keys: number;
+		active_subscriptions: number;
+	};
+	total_balance_micros: number;
+	usage: { total_cost_micros: number; requests: number; since: string };
+}

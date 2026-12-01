@@ -1,0 +1,45 @@
+/**
+ * 应用环境变量与绑定定义
+ */
+
+export interface AppEnv {
+	// 绑定
+	DB: D1Database;
+	HYPERDRIVE?: Hyperdrive;
+	BUCKET: R2Bucket;
+	AI: Ai;
+	ASSETS?: Fetcher;
+	BROWSER?: Fetcher;
+
+	// 存储驱动：d1 | postgres（默认 d1）
+	STORAGE_DRIVER?: string;
+	// PostgreSQL 直连串（无 Hyperdrive 时使用）
+	DATABASE_URL?: string;
+
+	// 安全
+	JWT_SECRET: string;
+	ENCRYPTION_KEY?: string;
+
+	// 业务
+	APP_NAME?: string;
+	ADMIN_EMAIL?: string;
+	CORS_ORIGINS?: string;
+	BUCKET_CDN?: string;
+
+	// 邮件
+	PLUNK_API_KEY?: string;
+	MAIL_FROM?: string;
+
+	// 内置工具
+	BRAVE_API_KEY?: string;
+	OPENROUTER_BASE_URL?: string;
+	OPENROUTER_API_KEY?: string;
+	BROWSER_URL?: string;
+}
+
+/** Hono 上下文变量：登录用户 */
+export interface AppVariables {
+	user: import("./db/types").User | null;
+	apiKeyId: string | null;
+	requestId: string;
+}

@@ -33,7 +33,7 @@ import {
 	DrawerTitle,
 	DrawerTrigger,
 } from "~/components/ui/drawer";
-import { Feature } from "~/gen/chat/v1/chat_pb";
+import { Feature } from "~/enums";
 import CustomImage from "./custom-image";
 
 interface ChatBubbleProps {

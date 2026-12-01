@@ -1,8 +1,15 @@
-OPENROUTER_BASE_URL=xxx
-OPENROUTER_API_KEY=xxx
+# JWT 签名密钥：openssl rand -hex 32
 JWT_SECRET=xxx
-POSTGRES_URL=xxx
-BRAVE_API_KEY=xxx
-PLUNK_API_KEY=xxx
+# 上游 API Key 加密密钥（AES-GCM），32 字节 hex：openssl rand -hex 32
+ENCRYPTION_KEY=xxx
+# 该邮箱注册后自动成为管理员；留空则第一个注册的用户成为管理员
+ADMIN_EMAIL=
+# 邮件服务（注册验证码、登录验证码）；留空则验证码只打印到日志
+PLUNK_API_KEY=
+MAIL_FROM=noreply@example.com
+# Brave 搜索（search_web 工具）
+BRAVE_API_KEY=
+# R2 公共访问域名，例如 https://files.example.com
 BUCKET_CDN=xxx
-BROWSER_URL=xxx
+# 可选：远程浏览器 WebSocket 地址
+BROWSER_URL=

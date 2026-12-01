@@ -14,4 +14,6 @@ export default [
 	route("signup", "routes/signup.tsx"),
 	route("reset-password", "routes/reset-password.tsx"),
 	route("account-verify", "routes/account-verify.tsx"),
+	route("settings", "routes/settings.tsx"),
+	route("admin", "routes/admin.tsx"),
 ] satisfies RouteConfig;

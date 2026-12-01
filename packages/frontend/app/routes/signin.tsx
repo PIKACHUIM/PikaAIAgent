@@ -26,7 +26,7 @@ import { toaster } from "~/components/ui/toaster";
 import { PasswordInput } from "~/components/ui/password-input";
 import bgImg from "~/assets/login-bg.png";
 import { LuMail, LuQrCode } from "react-icons/lu";
-import { QrCodeLoginStatus } from "~/gen/auth/v1/auth_pb";
+import { QrCodeLoginStatus } from "~/enums";
 import { useEffect } from "react";
 
 export default function SignIn() {

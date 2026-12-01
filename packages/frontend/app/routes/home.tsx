@@ -17,7 +17,9 @@ import {
 import {
 	MenuCheckboxItem,
 	MenuContent,
+	MenuItem,
 	MenuRoot,
+	MenuSeparator,
 	MenuTrigger,
 } from "~/components/ui/menu";
 import {
@@ -41,13 +43,14 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { AssistantBubble, ChatBubbleMemoized } from "~/components/chat-bubble";
-import { chatClient, fileClient } from "~/client";
+import { chatClient, fileClient, api } from "~/client";
 import { DEFAULT_CONVERSATION_ID, useChatStore } from "~/stores/chat";
 import { useMessagesStore } from "~/stores/messages";
 import { useConversationsStore } from "~/stores/conversations";
+import { useModelsStore } from "~/stores/models";
 import { MobileDrawer } from "~/routes/layout";
 import type { Message, SearchResult, ChatFile } from "~/types";
-import { Feature } from "~/gen/chat/v1/chat_pb";
+import { Feature } from "~/enums";
 import { toaster } from "~/components/ui/toaster";
 
 export async function clientLoader({ params }: ClientLoaderFunctionArgs) {
@@ -72,7 +75,18 @@ export default function Chat() {
 
 	const { addConversation } = useConversationsStore();
 	const { messagesMap, addMessage, setMessages } = useMessagesStore();
+	const { models, selectedModel, selectModel, setModels } = useModelsStore();
 	const messages = messagesMap[initialConversationId] || [];
+
+	useQuery({
+		queryKey: ["models"],
+		queryFn: async () => {
+			const res = await api.models();
+			setModels(res.models);
+			return res.models;
+		},
+		staleTime: 60_000,
+	});
 
 	const [isComposing, setIsComposing] = useState(false);
 
@@ -242,6 +256,7 @@ export default function Chat() {
 					data.features,
 					data.files,
 					conversation.id,
+					selectedModel,
 				);
 			}
 			return streamChatResponse(
@@ -249,6 +264,7 @@ export default function Chat() {
 				data.features,
 				data.files,
 				activeConversationId,
+				selectedModel,
 			);
 		},
 		onSettled: handleChatResponse,
@@ -259,6 +275,7 @@ export default function Chat() {
 		features: Feature[],
 		files: ChatFile[],
 		conversationId: string,
+		model?: string | null,
 	) {
 		const resp = chatClient.streamChatCompletion(
 			{
@@ -266,6 +283,7 @@ export default function Chat() {
 				message,
 				features,
 				files,
+				model: model ?? undefined,
 			},
 			{
 				signal: abort.signal,
@@ -559,6 +577,9 @@ export default function Chat() {
 							<ModelFeatureMenu
 								features={features}
 								toggleFeature={toggleFeature}
+								models={models}
+								selectedModel={selectedModel}
+								selectModel={selectModel}
 							/>
 							<IconButton
 								type="submit"
@@ -598,49 +619,79 @@ export default function Chat() {
 function ModelFeatureMenu({
 	features,
 	toggleFeature,
+	models,
+	selectedModel,
+	selectModel,
 }: {
 	features: Feature[];
 	toggleFeature: (feature: Feature) => void;
+	models: import("~/types").ModelInfo[];
+	selectedModel: string | null;
+	selectModel: (name: string) => void;
 }) {
 	return (
 		<MenuRoot closeOnSelect={false}>
 			<MenuTrigger asChild>
-				<IconButton rounded="full" variant="subtle">
+				<IconButton rounded="full" variant="subtle" title="模型与工具">
 					<Icon as={RiToolsLine} />
 				</IconButton>
 			</MenuTrigger>
-			<MenuContent w={52} rounded="2xl" zIndex={10000}>
-				<MenuCheckboxItem
-					value={Feature.SEARCH_WEB.toString()}
-					checked={features.includes(Feature.SEARCH_WEB)}
-					onCheckedChange={(e) => {
-						toggleFeature(Feature.SEARCH_WEB);
-					}}
-				>
-					<Icon as={RiGlobalLine} />
-					<Text>联网搜索</Text>
-				</MenuCheckboxItem>
+			<MenuContent w={64} rounded="2xl" zIndex={10000} maxH="70vh" overflowY="auto">
+				<Text px={2} py={1} fontSize="xs" color="fg.muted">
+					模型
+				</Text>
+				{models.length === 0 && (
+					<Text px={2} py={1} fontSize="sm" color="fg.muted">
+						暂无可用模型
+					</Text>
+				)}
+				{models.map((m) => (
+					<MenuItem
+						key={m.name}
+						value={m.name}
+						onClick={() => selectModel(m.name)}
+					>
+						<HStack w="full">
+							<Text flex={1} fontSize="sm">
+								{m.display_name || m.name}
+							</Text>
+							{selectedModel === m.name && (
+								<Text fontSize="xs" color="accent.fg">
+									已选
+								</Text>
+							)}
+						</HStack>
+					</MenuItem>
+				))}
+				<MenuSeparator />
+				<Text px={2} py={1} fontSize="xs" color="fg.muted">
+					工具
+				</Text>
 				<MenuCheckboxItem
 					value={Feature.GENERATE_IMAGE.toString()}
 					rounded="xl"
 					checked={features.includes(Feature.GENERATE_IMAGE)}
-					onCheckedChange={(e) => {
-						toggleFeature(Feature.GENERATE_IMAGE);
-					}}
+					onCheckedChange={() => toggleFeature(Feature.GENERATE_IMAGE)}
 				>
 					<Icon as={RiImageAiFill} />
 					<Text>生成图片</Text>
 				</MenuCheckboxItem>
 				<MenuCheckboxItem
+					value={Feature.SEARCH_WEB.toString()}
+					checked={features.includes(Feature.SEARCH_WEB)}
+					onCheckedChange={() => toggleFeature(Feature.SEARCH_WEB)}
+				>
+					<Icon as={RiGlobalLine} />
+					<Text>联网搜索（即将支持）</Text>
+				</MenuCheckboxItem>
+				<MenuCheckboxItem
 					value={Feature.BROWSER_URL.toString()}
 					rounded="xl"
 					checked={features.includes(Feature.BROWSER_URL)}
-					onCheckedChange={(e) => {
-						toggleFeature(Feature.BROWSER_URL);
-					}}
+					onCheckedChange={() => toggleFeature(Feature.BROWSER_URL)}
 				>
 					<Icon as={RiLink} />
-					<Text>浏览网页</Text>
+					<Text>浏览网页（即将支持）</Text>
 				</MenuCheckboxItem>
 			</MenuContent>
 		</MenuRoot>

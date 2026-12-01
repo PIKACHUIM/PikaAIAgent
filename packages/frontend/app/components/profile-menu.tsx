@@ -85,10 +85,24 @@ export function ProfileMenu() {
 					</Button>
 				</MenuTrigger>
 				<MenuContent w={60} rounded="2xl" zIndex={10000}>
-					<MenuItem value="settings" rounded="xl">
+					<MenuItem
+						value="settings"
+						rounded="xl"
+						onClick={() => navigate("/settings")}
+					>
 						<Icon as={LuSettings} />
 						<Text>设置</Text>
 					</MenuItem>
+					{user?.role === "admin" && (
+						<MenuItem
+							value="admin"
+							rounded="xl"
+							onClick={() => navigate("/admin")}
+						>
+							<Icon as={LuSettings} />
+							<Text>管理后台</Text>
+						</MenuItem>
+					)}
 					<MenuItem value="scan" onClick={scanBarcode} rounded="xl">
 						<Icon as={LuScanLine} />
 						<Text>扫描</Text>

@@ -1,380 +1,267 @@
-import { Code, ConnectError, type ConnectRouter } from "@connectrpc/connect";
-import { create } from "@bufbuild/protobuf";
-import { load } from "cheerio";
-import type {
-	ChatCompletionContentPart,
-	ChatCompletionMessageParam,
-} from "openai/resources";
-import OpenAI from "openai";
-import { getAuthInfo, getEnv } from "@/store-context";
-import { ChatService, Feature } from "@/gen/chat/v1/chat_pb";
-import conversationService from "@/services/conversations";
-import messagesService from "@/services/messages";
-import { searchWebTool, searchWeb } from "@/ai/tools/search-web";
-import { generateImageTool, generateImage } from "@/ai/tools/generate-image";
-import { browserUrlTool, browseUrl } from "@/ai/tools/browser-url";
-import { ListMessagesResponseSchema } from "@/gen/chat/v1/chat_pb";
-import type { Message } from "@/models/messages";
+/**
+ * 对话路由：/api/chat/*
+ */
 
-export function getChatRoutes(router: ConnectRouter) {
-	return router.service(ChatService, {
-		streamChatCompletion: async function* (req, ctx) {
-			try {
-				const env = getEnv(ctx);
-				const { userId } = getAuthInfo(ctx);
-				const { conversationId, message } = req;
-				const messagesFromDB = await messagesService.listMessages(
-					env,
-					userId,
-					conversationId,
-				);
-				const messages = getOpenaiMessagesFromDBMessages(messagesFromDB);
-				if (req.files.length > 0) {
-					const content: ChatCompletionContentPart[] = [];
-					content.push({
-						type: "text",
-						text: req.message,
-					});
-					for (const file of req.files) {
-						content.push({
-							type: "image_url",
-							image_url: {
-								url: file.url,
-							},
-						});
-					}
-					messages.push({
-						role: "user",
-						content,
-					});
-				} else {
-					messages.push({
-						role: "user",
-						content: req.message,
-					});
-				}
-				const tools: any[] = [];
-				for (const feature of req.features) {
-					if (feature === Feature.GENERATE_IMAGE) {
-						tools.push(generateImageTool);
-					}
-					if (feature === Feature.SEARCH_WEB) {
-						tools.push(searchWebTool);
-					}
-					if (feature === Feature.BROWSER_URL) {
-						tools.push(browserUrlTool);
-					}
-				}
-				const openai = new OpenAI({
-					baseURL: env.OPENROUTER_BASE_URL,
-					apiKey: env.OPENROUTER_API_KEY,
-				});
-				const completion = await openai.chat.completions.create({
-					model: "openai/gpt-4o-mini",
-					messages,
-					tools,
-					stream: true,
-				});
-				let responseMessage = "";
-				const toolCallMap = new Map<
-					number,
-					OpenAI.Chat.Completions.ChatCompletionChunk.Choice.Delta.ToolCall
-				>();
-				for await (const chunk of completion) {
-					const delta = chunk.choices[0].delta;
-					if (delta.content) {
-						responseMessage += delta.content;
-						yield { message: delta.content };
-					}
-					for (const toolCall of delta.tool_calls ?? []) {
-						const existingCall = toolCallMap.get(toolCall.index);
-						if (existingCall) {
-							if (toolCall.function?.name) {
-								existingCall.function = existingCall.function || {};
-								existingCall.function.name = toolCall.function.name;
-							}
-							if (toolCall.function?.arguments) {
-								existingCall.function = existingCall.function || {};
-								existingCall.function.arguments =
-									(existingCall.function.arguments || "") +
-									toolCall.function.arguments;
-							}
-							if (toolCall.id) {
-								existingCall.id = toolCall.id;
-							}
-							if (toolCall.type) {
-								existingCall.type = toolCall.type;
-							}
-						} else {
-							toolCallMap.set(toolCall.index, {
-								index: toolCall.index,
-								id: toolCall.id,
-								type: toolCall.type,
-								function: {
-									name: toolCall.function?.name,
-									arguments: toolCall.function?.arguments || "",
-								},
-							});
-						}
-					}
-				}
-				const toolCalls = Array.from(toolCallMap.values());
-				const generatedImageUrls: string[] = [];
-				const searchResults: any[] = [];
-				for (const toolCall of toolCalls) {
-					const id = toolCall.id;
-					const name = toolCall.function?.name;
-					const functionArguments = toolCall.function?.arguments;
-					if (!id || !name || !functionArguments) {
-						continue;
-					}
-					const args = JSON.parse(functionArguments);
-					if (name === "generate_image") {
-						yield {
-							runningFeature: Feature.GENERATE_IMAGE,
-						};
-						const imageUrl = await generateImage(env, args.prompt as string);
-						yield {
-							generatedImageUrls: [imageUrl],
-						};
-						generatedImageUrls.push(imageUrl);
-						messages.push({
-							role: "assistant",
-							content: null,
-							tool_calls: [
-								{
-									id,
-									type: "function",
-									function: {
-										name: "generate_image",
-										arguments: functionArguments,
-									},
-								},
-							],
-						});
-						messages.push({
-							role: "tool",
-							tool_call_id: id,
-							content: "images has been generated successfully",
-						});
-					}
-					if (name === "search_web") {
-						yield {
-							runningFeature: Feature.SEARCH_WEB,
-						};
-						const results = await searchWeb(args.query as string);
-						searchResults.push(...results);
-						yield {
-							searchResults: results,
-						};
-						messages.push({
-							role: "assistant",
-							content: null,
-							tool_calls: [
-								{
-									id,
-									type: "function",
-									function: {
-										name: "search_web",
-										arguments: functionArguments,
-									},
-								},
-							],
-						});
-						const resultsWithContent: any[] = [];
-						// Only fetch content for the first 3 results
-						const resultsToFetch = results.slice(0, 3);
-						
-						// First, add all results to resultsWithContent with empty content
-						for (const result of results) {
-							resultsWithContent.push({
-								...result,
-								content: "",
-							});
-						}
-						
-						// Then fetch and update content only for the first 3 results
-						for (let i = 0; i < resultsToFetch.length; i++) {
-							const result = resultsToFetch[i];
-							try {
-								const controller = new AbortController();
-								const timeoutId = setTimeout(() => controller.abort(), 3000); // 3 seconds timeout
-								const response = await fetch(result.url, {
-									signal: controller.signal,
-								});
-								clearTimeout(timeoutId);
-								const $ = load(await response.text());
-								// Update the content in the corresponding result
-								resultsWithContent[i].content = $("body").text();
-							} catch (error) {
-								console.error("error: ", error);
-							}
-						}
-						messages.push({
-							role: "tool",
-							tool_call_id: id,
-							content: JSON.stringify(resultsWithContent),
-						});
-					}
-					if (name === "browser_url") {
-						yield {
-							runningFeature: Feature.BROWSER_URL,
-						};
-						const result = await browseUrl(env, args.url as string);
-						yield {
-							browserUrlResult: result,
-						};
-						messages.push({
-							role: "assistant",
-							content: null,
-							tool_calls: [
-								{
-									id,
-									type: "function",
-									function: {
-										name: "browser_url",
-										arguments: functionArguments,
-									},
-								},
-							],
-						});
-					}
-				}
-				if (toolCalls.length > 0) {
-					const completion2 = await openai.chat.completions.create({
-						model: "google/gemini-2.0-flash-001",
-						messages,
-						tools,
-						stream: true,
-					});
-					for await (const chunk of completion2) {
-						const delta = chunk.choices[0].delta;
-						if (delta.content) {
-							responseMessage += delta.content;
-							yield { message: delta.content };
-						}
-					}
-				}
-				await messagesService.createMessage(env, {
-					userId,
-					conversationId,
-					role: "user",
-					message,
-					files: req.files,
-				});
-				await messagesService.createMessage(env, {
-					userId,
-					conversationId,
-					role: "assistant",
-					message: responseMessage,
-					searchResults,
-					generatedImageUrls,
-				});
-			} catch (error) {
-				console.error("error: ", error);
-				throw new ConnectError("failed to stream chat", Code.Internal);
-			}
-		},
-		createConversation: async (req, ctx) => {
-			try {
-				const env = getEnv(ctx);
-				const { userId } = getAuthInfo(ctx);
-				const title = req.initialMessage.slice(0, 20);
-				const conversation = await conversationService.createConversation(env, {
-					userId,
-					title,
-				});
-				return {
-					conversation,
-				};
-			} catch (error) {
-				console.error("error: ", error);
-				throw new ConnectError("failed to create conversation", Code.Internal);
-			}
-		},
-		listConversations: async (req, ctx) => {
-			const env = getEnv(ctx);
-			const { userId } = getAuthInfo(ctx);
-			const conversations = await conversationService.listConversations(
-				env,
-				userId,
-			);
-			return {
-				conversations,
-			};
-		},
-		listMessages: async (req, ctx) => {
-			const env = getEnv(ctx);
-			const { userId } = getAuthInfo(ctx);
-			const dbMessages = await messagesService.listMessages(
-				env,
-				userId,
-				req.conversationId,
-			);
-			return create(ListMessagesResponseSchema, {
-				messages: dbMessages.map((msg) => ({
-					id: msg.id,
-					userId: msg.userId,
-					conversationId: msg.conversationId,
-					role: msg.role,
-					message: msg.message,
-					files: msg.files || [],
-					generatedImageUrls: msg.generatedImageUrls || [],
-					searchResults: msg.searchResults || [],
-					createdAt: msg.createdAt,
-					updatedAt: msg.updatedAt,
-				})),
-			});
-		},
-		updateConversation: async (req, ctx) => {
-			const env = getEnv(ctx);
-			const { userId } = getAuthInfo(ctx);
-			const { conversationId, conversation } = req;
-			const resp = await conversationService.updateConversation(
-				env,
-				userId,
-				conversationId,
-				conversation!,
-			);
-			return {
-				conversation: resp,
-			};
-		},
-		deleteConversation: async (req, ctx) => {
-			const env = getEnv(ctx);
-			const { userId } = getAuthInfo(ctx);
-			await conversationService.deleteConversation(
-				env,
-				userId,
-				req.conversationId,
-			);
-			return {};
-		},
+import { Hono } from "hono";
+import type { HonoApp } from "../types/hono";
+import { repo, requireAuth } from "../middleware/auth";
+import { badRequest, forbidden, notFound, unauthorized } from "../lib/api-error";
+import { callUpstream, resolveUpstream, toUpstreamError } from "../services/upstream";
+import {
+	assertCanSpend,
+	chargeUsage,
+	computeCostMicros,
+	estimateTokens,
+	getRateMultiplier,
+} from "../services/billing";
+
+export const chatRoutes = new Hono<HonoApp>();
+
+chatRoutes.use("*", requireAuth);
+
+/* ----------------------------- 会话管理 ----------------------------- */
+
+chatRoutes.get("/conversations", async (c) => {
+	const user = c.get("user");
+	if (!user) throw unauthorized();
+	const limit = Math.min(Number(c.req.query("limit") ?? 50) || 50, 100);
+	const offset = Math.max(Number(c.req.query("offset") ?? 0) || 0, 0);
+	const r = repo(c.env);
+	const [items, total] = await Promise.all([
+		r.conversations.listByUser(user.id, { limit, offset }),
+		r.conversations.countByUser(user.id),
+	]);
+	return c.json({ conversations: items, total });
+});
+
+chatRoutes.post("/conversations", async (c) => {
+	const user = c.get("user");
+	if (!user) throw unauthorized();
+	const body = (await c.req.json().catch(() => ({}))) as { title?: string };
+	const conv = await repo(c.env).conversations.create({
+		user_id: user.id,
+		title: body.title?.trim() || "新对话",
 	});
+	return c.json({ conversation: conv });
+});
+
+chatRoutes.get("/conversations/:id", async (c) => {
+	const user = c.get("user");
+	if (!user) throw unauthorized();
+	const r = repo(c.env);
+	const conv = await r.conversations.findById(c.req.param("id"));
+	if (!conv) throw notFound("会话不存在");
+	if (conv.user_id !== user.id && user.role !== "admin") throw forbidden();
+	const messages = await r.messages.listByConversation(conv.id);
+	return c.json({ conversation: conv, messages });
+});
+
+chatRoutes.patch("/conversations/:id", async (c) => {
+	const user = c.get("user");
+	if (!user) throw unauthorized();
+	const body = (await c.req.json()) as { title?: string; starred?: boolean };
+	const r = repo(c.env);
+	const conv = await r.conversations.findById(c.req.param("id"));
+	if (!conv) throw notFound("会话不存在");
+	if (conv.user_id !== user.id) throw forbidden();
+	const updated = await r.conversations.update(conv.id, {
+		...(body.title !== undefined ? { title: body.title } : {}),
+		...(body.starred !== undefined ? { starred: body.starred ? 1 : 0 } : {}),
+	});
+	return c.json({ conversation: updated });
+});
+
+chatRoutes.delete("/conversations/:id", async (c) => {
+	const user = c.get("user");
+	if (!user) throw unauthorized();
+	const r = repo(c.env);
+	const conv = await r.conversations.findById(c.req.param("id"));
+	if (!conv) throw notFound("会话不存在");
+	if (conv.user_id !== user.id) throw forbidden();
+	await r.conversations.delete(conv.id);
+	return c.json({ ok: true });
+});
+
+chatRoutes.delete("/messages/:id", async (c) => {
+	const user = c.get("user");
+	if (!user) throw unauthorized();
+	const r = repo(c.env);
+	const msg = await r.messages.findById(c.req.param("id"));
+	if (!msg) throw notFound("消息不存在");
+	if (msg.user_id !== user.id) throw forbidden();
+	await r.messages.delete(msg.id);
+	return c.json({ ok: true });
+});
+
+/* ------------------------------- 对话流 ------------------------------ */
+
+interface ChatRequestBody {
+	conversation_id?: string;
+	message?: string;
+	model?: string;
+	files?: Array<{ url: string; mimeType?: string; fileName?: string }>;
 }
 
-function getOpenaiMessagesFromDBMessages(messagesFromDB: Message[]) {
-	const messages: ChatCompletionMessageParam[] = [];
-	for (const m of messagesFromDB) {
-		const content: string | Array<ChatCompletionContentPart> = [];
-		content.push({
-			type: "text",
-			text: m.message,
-		});
-		for (const c of m.files ?? []) {
-			if (c.mimeType.startsWith("image/")) {
-				content.push({
-					type: "image_url",
-					image_url: {
-						url: c.url,
-					},
-				});
-			}
-		}
-		messages.push({
-			role: m.role as any,
-			content,
+chatRoutes.post("/completions", async (c) => {
+	const user = c.get("user");
+	if (!user) throw unauthorized();
+
+	const body = (await c.req.json()) as ChatRequestBody;
+	const text = (body.message ?? "").trim();
+	if (!text) throw badRequest("消息不能为空");
+	if (!body.model) throw badRequest("缺少 model 参数");
+
+	await assertCanSpend(c.env, user);
+	const upstream = await resolveUpstream(c.env, body.model);
+	const multiplier = await getRateMultiplier(c.env, user);
+
+	const r = repo(c.env);
+	let conv = body.conversation_id
+		? await r.conversations.findById(body.conversation_id)
+		: null;
+	if (body.conversation_id && !conv) throw notFound("会话不存在");
+	if (conv && conv.user_id !== user.id) throw forbidden();
+
+	if (!conv) {
+		conv = await r.conversations.create({
+			user_id: user.id,
+			title: text.slice(0, 40),
 		});
 	}
-	return messages;
-}
+
+	const filesJson = body.files?.length ? JSON.stringify(body.files) : null;
+	await r.messages.create({
+		user_id: user.id,
+		conversation_id: conv.id,
+		role: "user",
+		message: text,
+		files: filesJson,
+	});
+
+	const history = await r.messages.listByConversation(conv.id);
+	const upstreamMessages = history.map((m) => ({ role: m.role, content: m.message }));
+
+	const start = Date.now();
+	const upstreamRes = await callUpstream({
+		baseUrl: upstream.baseUrl,
+		apiKey: upstream.apiKey,
+		path: "/chat/completions",
+		body: {
+			model: upstream.model.name,
+			messages: upstreamMessages,
+			stream: true,
+			stream_options: { include_usage: true },
+		},
+		signal: c.req.raw.signal,
+	});
+	if (!upstreamRes.ok) throw await toUpstreamError(upstreamRes, "对话");
+
+	const conversationId = conv.id;
+	const model = upstream.model;
+	const channelId = upstream.channel.id;
+	const apiKeyId = c.get("apiKeyId");
+	const env = c.env;
+	const reader = upstreamRes.body?.getReader();
+	if (!reader) throw new Error("上游未返回流");
+
+	let assistantText = "";
+	let usage: { prompt?: number; completion?: number } = {};
+	let buffer = "";
+	const sseEncoder = new TextEncoder();
+	const estimatedPrompt = estimateTokens(
+		upstreamMessages.map((m) => String(m.content)).join("\n"),
+	);
+
+	const stream = new ReadableStream<Uint8Array>({
+		async pull(controller) {
+			const { done, value } = await reader.read();
+			if (done) {
+				const promptTokens = usage.prompt ?? estimatedPrompt;
+				const completionTokens = usage.completion ?? estimateTokens(assistantText);
+				const saved = await r.messages.create({
+					user_id: user.id,
+					conversation_id: conversationId,
+					role: "assistant",
+					message: assistantText,
+					model: model.name,
+					usage: JSON.stringify({
+						prompt_tokens: promptTokens,
+						completion_tokens: completionTokens,
+					}),
+				});
+				await r.conversations.touch(conversationId);
+				const cost = computeCostMicros(model, multiplier, {
+					promptTokens,
+					completionTokens,
+				});
+				await chargeUsage(env, user, {
+					model,
+					channelId,
+					promptTokens,
+					completionTokens,
+					costMicros: cost,
+					apiKeyId,
+					requestDurationMs: Date.now() - start,
+				}).catch((err) => console.error("[Billing] 对话结算失败", err));
+				controller.enqueue(
+					sseEncoder.encode(
+						`data: ${JSON.stringify({
+							type: "done",
+							conversation_id: conversationId,
+							message_id: saved.id,
+							usage: { prompt_tokens: promptTokens, completion_tokens: completionTokens },
+							cost_micros: cost,
+						})}\n\n`,
+					),
+				);
+				controller.close();
+				return;
+			}
+
+			buffer += new TextDecoder().decode(value, { stream: true });
+			const lines = buffer.split("\n");
+			buffer = lines.pop() ?? "";
+			for (const line of lines) {
+				const trimmed = line.trim();
+				if (!trimmed.startsWith("data:")) continue;
+				const payload = trimmed.slice(5).trim();
+				if (payload === "[DONE]") continue;
+				try {
+					const chunk = JSON.parse(payload) as {
+						usage?: { prompt_tokens?: number; completion_tokens?: number };
+						choices?: Array<{ delta?: { content?: string } }>;
+					};
+					if (chunk.usage) {
+						usage = {
+							prompt: chunk.usage.prompt_tokens,
+							completion: chunk.usage.completion_tokens,
+						};
+					}
+					const delta = chunk.choices?.[0]?.delta?.content;
+					if (delta) {
+						assistantText += delta;
+						controller.enqueue(
+							sseEncoder.encode(
+								`data: ${JSON.stringify({ type: "delta", text: delta })}\n\n`,
+							),
+						);
+					}
+				} catch {
+					/* 忽略非 JSON 行 */
+				}
+			}
+		},
+		cancel(reason) {
+			void reader.cancel(reason);
+		},
+	});
+
+	return new Response(stream, {
+		headers: {
+			"content-type": "text/event-stream; charset=utf-8",
+			"cache-control": "no-cache",
+			connection: "keep-alive",
+			"x-conversation-id": conversationId,
+		},
+	});
+});

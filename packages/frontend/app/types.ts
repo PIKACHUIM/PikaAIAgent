@@ -1,34 +1,77 @@
-import type { User as UserProto } from "~/gen/auth/v1/auth_pb";
-import type {
-	StreamChatCompletionRequest as StreamChatCompletionRequestProto,
-	Message as MessageProto,
-	Conversation as ConversationProto,
-	SearchResult as SearchResultProto,
-	File as ChatFileProto,
-} from "~/gen/chat/v1/chat_pb";
-import type { File as FileProto } from "~/gen/file/v1/file_pb";
+export interface User {
+	id: string;
+	email: string;
+	username: string;
+	avatar: string;
+	role: "user" | "admin";
+	status: "active" | "suspended" | "banned";
+	groupId: string | null;
+	balanceMicros: number;
+	emailVerified: boolean;
+	createdAt: string;
+}
 
-export type RemoveProtoMetadata<T> = T extends object
-	? T extends Array<infer U>
-		? Array<RemoveProtoMetadata<U>>
-		: {
-				[K in keyof T as K extends "$typeName" | "$unknown"
-					? never
-					: K]: RemoveProtoMetadata<T[K]>;
-			}
-	: T;
+export interface ChatFile {
+	url: string;
+	mimeType: string;
+	fileName: string;
+}
 
-export type User = RemoveProtoMetadata<UserProto>;
+export interface SearchResult {
+	title: string;
+	url: string;
+	metaUrl?: { favicon?: string; title?: string; description?: string };
+	snippet?: string;
+}
 
-export type StreamChatCompletionRequest =
-	RemoveProtoMetadata<StreamChatCompletionRequestProto>;
+export interface Message {
+	id: string;
+	userId: string;
+	conversationId: string;
+	role: "user" | "assistant" | string;
+	message: string;
+	model?: string;
+	files: ChatFile[];
+	generatedImageUrls: string[];
+	searchResults: SearchResult[];
+	createdAt: string;
+	updatedAt: string;
+}
 
-export type Message = RemoveProtoMetadata<MessageProto>;
+export interface Conversation {
+	id: string;
+	userId: string;
+	title: string;
+	starred: boolean;
+	createdAt: string;
+	updatedAt: string;
+}
 
-export type SearchResult = RemoveProtoMetadata<SearchResultProto>;
+export interface File {
+	id: string;
+	url: string;
+	fileName: string;
+	mimeType: string;
+	size: number;
+	userId: string;
+	createdAt: string;
+}
 
-export type Conversation = RemoveProtoMetadata<ConversationProto>;
+export interface StreamChatCompletionRequest {
+	conversationId: string;
+	message: string;
+	features: number[];
+	files: ChatFile[];
+	model?: string;
+}
 
-export type ChatFile = RemoveProtoMetadata<ChatFileProto>;
-
-export type File = RemoveProtoMetadata<FileProto>;
+export interface ModelInfo {
+	id: string;
+	name: string;
+	display_name: string;
+	capabilities: Record<string, boolean>;
+	rate_multiplier: number;
+	input_price_per_m_tokens_micros: number;
+	output_price_per_m_tokens_micros: number;
+	per_request_price_micros: number | null;
+}

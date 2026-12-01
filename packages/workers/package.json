@@ -1,32 +1,36 @@
 {
 	"name": "workers",
-	"version": "0.0.0",
+	"version": "0.1.0",
 	"private": true,
+	"type": "module",
 	"scripts": {
 		"deploy": "wrangler deploy",
-		"dev": "wrangler dev --remote",
-		"start": "wrangler dev",
-		"cf-typegen": "wrangler types"
+		"dev": "wrangler dev",
+		"dev:remote": "wrangler dev --remote",
+		"cf-typegen": "wrangler types",
+		"typecheck": "tsc --noEmit",
+		"test": "vitest run",
+		"db:migrate:local": "wrangler d1 migrations apply pika-ai --local",
+		"db:migrate:remote": "wrangler d1 migrations apply pika-ai --remote",
+		"db:migrate:pg": "node scripts/migrate-pg.mjs"
 	},
 	"devDependencies": {
 		"@cloudflare/puppeteer": "^0.0.14",
 		"@cloudflare/workers-types": "^4.20250224.0",
 		"@types/node": "^22.13.8",
-		"drizzle-kit": "^0.30.5",
-		"wrangler": "^3.111.0"
+		"typescript": "^5.7.3",
+		"vitest": "^3.2.4",
+		"wrangler": "^4.20.0"
 	},
 	"dependencies": {
-		"@mistralai/mistralai": "^1.5.0",
-		"@plunk/node": "^3.0.3",
 		"bcrypt-edge": "^0.1.0",
-		"brave-search-sdk": "^0.1.0",
 		"cheerio": "^1.0.0",
-		"drizzle-orm": "^0.40.0",
+		"hono": "^4.7.0",
 		"jose": "^6.0.8",
-		"nanoid": "^5.1.2",
-		"openai": "^4.86.1",
+		"kysely": "^0.29.0",
+		"kysely-d1": "^0.4.0",
+		"kysely-postgres-js": "^5.1.0",
 		"postgres": "^3.4.5",
-		"uuid": "^11.1.0",
 		"zod": "^3.24.2"
 	}
 }

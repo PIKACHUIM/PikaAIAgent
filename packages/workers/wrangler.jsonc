@@ -1,24 +1,45 @@
 {
 	"$schema": "node_modules/wrangler/config-schema.json",
-	"name": "openchat",
+	"name": "pika-ai",
 	"main": "src/index.ts",
-	"compatibility_date": "2025-01-24",
+	"compatibility_date": "2025-06-01",
 	"compatibility_flags": ["nodejs_compat"],
 	"observability": {
 		"enabled": true
 	},
+	"triggers": {
+		"crons": ["0 */6 * * *"]
+	},
 	"assets": {
 		"directory": "../frontend/build/client",
 		"binding": "ASSETS",
-		"not_found_handling": "single-page-application"
+		"not_found_handling": "single-page-application",
+		"run_worker_first": ["/api/*", "/v1/*"]
 	},
-	"hyperdrive": [
+	"vars": {
+		"APP_NAME": "Pika AI",
+		// d1 | postgres
+		"STORAGE_DRIVER": "d1",
+		// 允许跨域访问的来源，逗号分隔；Tauri 客户端来源已内置
+		"CORS_ORIGINS": ""
+	},
+	// 使用 D1 时：wrangler d1 create pika-ai，然后把 database_id 填到这里
+	"d1_databases": [
 		{
-			"binding": "HYPERDRIVE",
-			"id": "349bac2779d1473583f4b6cd424930b4",
-			"localConnectionString": "postgresql://openchat:password_123456@localhost:5432/openchat"
+			"binding": "DB",
+			"database_name": "pika-ai",
+			"database_id": "00000000-0000-0000-0000-000000000000",
+			"migrations_dir": "migrations"
 		}
 	],
+	// 使用 PostgreSQL 时：取消注释并设置 STORAGE_DRIVER=postgres
+	// "hyperdrive": [
+	// 	{
+	// 		"binding": "HYPERDRIVE",
+	// 		"id": "<your-hyperdrive-id>",
+	// 		"localConnectionString": "postgresql://pika:password@localhost:5432/pika"
+	// 	}
+	// ],
 	"ai": {
 		"binding": "AI"
 	},
@@ -28,8 +49,8 @@
 	"r2_buckets": [
 		{
 			"binding": "BUCKET",
-			"bucket_name": "openchat-files",
-			"preview_bucket_name": "openchat-files"
+			"bucket_name": "pika-ai-files",
+			"preview_bucket_name": "pika-ai-files"
 		}
 	]
 }
