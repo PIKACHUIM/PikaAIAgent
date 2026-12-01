@@ -1,0 +1,28 @@
+name: macOS Probe
+
+# 临时探测：确认当前账号/仓库可用的 macOS runner 标签，避免继续在不可用的标签上排队。
+# 触发方式：push 标签 macos-probe-*。验证结束后删除。
+
+on:
+  push:
+    tags: ["macos-probe-*"]
+
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - macos-15
+          - macos-15-intel
+          - macos-14
+          - macos-14-large
+          - macos-13
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - name: Report host
+        run: |
+          uname -a
+          sw_vers
+          xcodebuild -version || true
