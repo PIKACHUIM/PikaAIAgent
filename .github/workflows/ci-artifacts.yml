@@ -32,24 +32,29 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Build macOS arm64
         working-directory: packages/frontend
-        run: pnpm tauri build --target aarch64-apple-darwin --bundles dmg
+        run: |
+          set -o pipefail
+          pnpm tauri build --target aarch64-apple-darwin --bundles dmg 2>&1 | tee -a "$GITHUB_WORKSPACE/macos-build.log"
       - name: Build macOS x64
         working-directory: packages/frontend
-        run: pnpm tauri build --target x86_64-apple-darwin --bundles dmg
+        run: |
+          set -o pipefail
+          pnpm tauri build --target x86_64-apple-darwin --bundles dmg 2>&1 | tee -a "$GITHUB_WORKSPACE/macos-build.log"
       - name: Collect and push artifacts
+        if: always()
         run: |
           set -euo pipefail
-          mkdir -p ci-artifacts/macos
+          mkdir -p ci-artifacts/macos ci-artifacts/logs
+          if [ -f macos-build.log ]; then tail -n 400 macos-build.log > ci-artifacts/logs/macos.log; else echo "no build log" > ci-artifacts/logs/macos.log; fi
           find packages/frontend/src-tauri/target -path "*/release/bundle/dmg/*.dmg" -type f -print > dmgs.txt
           cat dmgs.txt
-          if [ ! -s dmgs.txt ]; then
-            echo "no dmg found"
-            find packages/frontend/src-tauri/target -maxdepth 5 -name "*.dmg" -print | head -20
-            exit 1
+          if [ -s dmgs.txt ]; then
+            while IFS= read -r dmg; do
+              cp "$dmg" ci-artifacts/macos/
+            done < dmgs.txt
+          else
+            echo "no dmg produced"
           fi
-          while IFS= read -r dmg; do
-            cp "$dmg" ci-artifacts/macos/
-          done < dmgs.txt
           ls -la ci-artifacts/macos
           git config user.name "pika-ci"
           git config user.email "ci@pika.ai"
@@ -79,25 +84,30 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Init iOS project
         working-directory: packages/frontend
-        run: pnpm tauri ios init --ci
+        run: |
+          set -o pipefail
+          pnpm tauri ios init --ci 2>&1 | tee -a "$GITHUB_WORKSPACE/ios-build.log"
       - name: Build unsigned iOS simulator app
         working-directory: packages/frontend
-        run: pnpm tauri ios build --target aarch64-sim --ci
+        run: |
+          set -o pipefail
+          pnpm tauri ios build --target aarch64-sim --ci 2>&1 | tee -a "$GITHUB_WORKSPACE/ios-build.log"
       - name: Collect and push artifacts
+        if: always()
         run: |
           set -euo pipefail
-          mkdir -p ci-artifacts/ios
-          find packages/frontend/src-tauri/gen/apple -name "*.app" -type d -prune -print > apps.txt
+          mkdir -p ci-artifacts/ios ci-artifacts/logs
+          if [ -f ios-build.log ]; then tail -n 400 ios-build.log > ci-artifacts/logs/ios.log; else echo "no build log" > ci-artifacts/logs/ios.log; fi
+          find packages/frontend/src-tauri/gen/apple -name "*.app" -type d -prune -print > apps.txt 2>/dev/null || true
           cat apps.txt
-          if [ ! -s apps.txt ]; then
-            echo "no .app found under gen/apple"
-            find packages/frontend/src-tauri/gen/apple -maxdepth 4 -print | head -50
-            exit 1
+          if [ -s apps.txt ]; then
+            while IFS= read -r app; do
+              name=$(basename "$app" | tr ' ' '-')
+              ditto -c -k --sequesterRsrc --keepParent "$app" "ci-artifacts/ios/${name}.zip"
+            done < apps.txt
+          else
+            echo "no .app produced"
           fi
-          while IFS= read -r app; do
-            name=$(basename "$app" | tr ' ' '-')
-            ditto -c -k --sequesterRsrc --keepParent "$app" "ci-artifacts/ios/${name}.zip"
-          done < apps.txt
           ls -la ci-artifacts/ios
           git config user.name "pika-ci"
           git config user.email "ci@pika.ai"
