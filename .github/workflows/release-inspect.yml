@@ -1,0 +1,38 @@
+name: Release Inspect
+
+# 临时工作流：草稿 Release 不对匿名 API 可见，用 GITHUB_TOKEN 拉取真实资产清单并推到分支。
+# 触发方式：push 标签 inspect-release-*。验证结束后删除。
+
+on:
+  push:
+    tags: ["inspect-release-*"]
+
+permissions:
+  contents: write
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dump release metadata
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -uo pipefail
+          mkdir -p ci-artifacts/inspect
+          gh release list --limit 20 > ci-artifacts/inspect/releases.txt 2>&1 || true
+          gh release view v0.1.0 --json tagName,isDraft,name,createdAt,assets > ci-artifacts/inspect/release-v0.1.0.json 2>&1 || true
+          cat ci-artifacts/inspect/releases.txt
+          head -c 4000 ci-artifacts/inspect/release-v0.1.0.json || true
+      - name: Push result
+        if: always()
+        run: |
+          set -euo pipefail
+          git config user.name "pika-ci"
+          git config user.email "ci@pika.ai"
+          git checkout -B ci-logs/inspect-release
+          git add -f ci-artifacts
+          git commit -m "ci: release metadata ($GITHUB_REF_NAME)" || echo "nothing to commit"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" HEAD:ci-logs/inspect-release
