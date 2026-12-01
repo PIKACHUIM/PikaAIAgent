@@ -15,6 +15,13 @@ import {
 import { Feature } from "~/enums";
 import { useAuthStore } from "~/stores/auth";
 import { useModelsStore } from "~/stores/models";
+import { useConnectionStore, type ConnectionProfile } from "~/stores/connection";
+import {
+	listProviderModels,
+	providerGenerateImage,
+	streamProviderChat,
+} from "~/lib/provider";
+import { setApiBase } from "~/lib/api";
 import type {
 	ChatFile,
 	Conversation,
@@ -48,6 +55,38 @@ configureAuth({
 		}
 	},
 });
+
+function syncApiBase(): void {
+	const conn = useConnectionStore.getState().active();
+	if (conn?.mode === "pika" && conn.baseUrl) setApiBase(conn.baseUrl);
+}
+
+if (typeof window !== "undefined") {
+	syncApiBase();
+	useConnectionStore.subscribe(syncApiBase);
+}
+
+/** 取第三方配置里的可用 Key */
+function providerKey(profile: ConnectionProfile): string | null {
+	if (profile.mode === "local") return profile.apiKey ?? null;
+	if (profile.mode === "sub2api") {
+		const s = profile.sub2api;
+		if (!s) return null;
+		const selected = s.keys.find((k) => k.id === s.selectedKeyId) ?? s.keys[0];
+		return selected?.key ?? null;
+	}
+	return null;
+}
+
+/** 第三方模式下从上游刷新模型列表 */
+export async function refreshProviderModels(profile?: ConnectionProfile | null): Promise<void> {
+	const conn = profile ?? useConnectionStore.getState().active();
+	if (!conn || conn.mode === "pika") return;
+	const key = providerKey(conn);
+	if (!key) return;
+	const models = await listProviderModels({ baseUrl: conn.baseUrl, apiKey: key });
+	useModelsStore.getState().setModels(models);
+}
 
 export function mapUser(u: ApiUser): User {
 	return {
@@ -175,12 +214,58 @@ export const chatClient = {
 		return api.deleteMessage(args.messageId);
 	},
 
-	/** SSE 流式对话；勾选「生成图片」时改走图像接口 */
+	/** SSE 流式对话；Pika 模式走云端网关，第三方模式直连上游 */
 	async *streamChatCompletion(
 		req: StreamChatCompletionRequest,
 		opts?: { signal?: AbortSignal },
 	): AsyncGenerator<StreamChunk> {
-		if (req.features?.includes(Feature.GENERATE_IMAGE)) {
+		const conn = useConnectionStore.getState().active();
+		const useProvider = Boolean(conn && conn.mode !== "pika") && Boolean(providerKey(conn!));
+		const wantsImage = req.features?.includes(Feature.GENERATE_IMAGE);
+
+		if (useProvider) {
+			const profile = conn!;
+			const key = providerKey(profile)!;
+			const models = useModelsStore.getState().models;
+			if (wantsImage) {
+				const imageModel =
+					models.find((m) => m.capabilities?.image)?.name ?? "gpt-image-1";
+				yield { message: "正在生成图片，请稍候…", runningFeature: Feature.GENERATE_IMAGE };
+				const urls = await providerGenerateImage({
+					baseUrl: profile.baseUrl,
+					apiKey: key,
+					model: imageModel,
+					prompt: req.message,
+				});
+				yield { generatedImageUrls: urls, runningFeature: Feature.UNSPECIFIED };
+				return;
+			}
+			const model =
+				req.model ??
+				useModelsStore.getState().selectedModel ??
+				models.find((m) => m.capabilities?.chat)?.name;
+			if (!model) throw new Error("第三方服务没有可用模型，请先在连接设置中刷新模型");
+			const { useMessagesStore } = await import("~/stores/messages");
+			const history =
+				useMessagesStore.getState().messagesMap[req.conversationId] ?? [];
+			const messages = [
+				...history.map((m) => ({ role: m.role, content: m.message })),
+				{ role: "user", content: req.message },
+			];
+			for await (const text of streamProviderChat({
+				baseUrl: profile.baseUrl,
+				apiKey: key,
+				model,
+				messages,
+				signal: opts?.signal,
+			})) {
+				yield { message: text };
+			}
+			yield { runningFeature: Feature.UNSPECIFIED };
+			return;
+		}
+
+		if (wantsImage) {
 			const models = useModelsStore.getState().models;
 			const imageModel =
 				models.find((m) => m.capabilities?.image)?.name ?? "gpt-image-1";
@@ -190,8 +275,10 @@ export const chatClient = {
 				prompt: req.message,
 				n: 1,
 			});
-			const urls = res.data.map((d) => d.url);
-			yield { message: "", generatedImageUrls: urls, runningFeature: Feature.UNSPECIFIED };
+			yield {
+				generatedImageUrls: res.data.map((d) => d.url),
+				runningFeature: Feature.UNSPECIFIED,
+			};
 			return;
 		}
 
@@ -199,10 +286,7 @@ export const chatClient = {
 			req.model ??
 			useModelsStore.getState().selectedModel ??
 			useModelsStore.getState().models.find((m) => m.capabilities?.chat)?.name;
-
-		if (!model) {
-			throw new Error("没有可用模型，请联系管理员在后台配置模型与渠道");
-		}
+		if (!model) throw new Error("没有可用模型，请联系管理员在后台配置模型与渠道");
 
 		const res = await streamPost(
 			"/api/chat/completions",
@@ -234,12 +318,8 @@ export const chatClient = {
 				if (!payload || payload === "[DONE]") continue;
 				try {
 					const evt = JSON.parse(payload) as { type?: string; text?: string };
-					if (evt.type === "delta" && evt.text) {
-						yield { message: evt.text };
-					}
-					if (evt.type === "done") {
-						yield { runningFeature: Feature.UNSPECIFIED };
-					}
+					if (evt.type === "delta" && evt.text) yield { message: evt.text };
+					if (evt.type === "done") yield { runningFeature: Feature.UNSPECIFIED };
 				} catch {
 					/* 忽略无法解析的事件 */
 				}

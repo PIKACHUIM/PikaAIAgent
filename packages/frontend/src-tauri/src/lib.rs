@@ -5,6 +5,7 @@ pub fn run() {
       #[cfg(mobile)]
       app.handle().plugin(tauri_plugin_barcode_scanner::init())?;
       app.handle().plugin(tauri_plugin_os::init())?;
+      app.handle().plugin(tauri_plugin_http::init())?;
       if cfg!(debug_assertions) {
         app.handle().plugin(
           tauri_plugin_log::Builder::default()

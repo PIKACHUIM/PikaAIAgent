@@ -93,6 +93,14 @@ export function ProfileMenu() {
 						<Icon as={LuSettings} />
 						<Text>设置</Text>
 					</MenuItem>
+					<MenuItem
+						value="connect"
+						rounded="xl"
+						onClick={() => navigate("/connect")}
+					>
+						<Icon as={LuSettings} />
+						<Text>连接设置</Text>
+					</MenuItem>
 					{user?.role === "admin" && (
 						<MenuItem
 							value="admin"

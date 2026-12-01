@@ -1,14 +1,30 @@
 {
-    "$schema": "../gen/schemas/mobile-schema.json",
-    "identifier": "mobile-capability",
-    "windows": ["main"],
-    "platforms": ["iOS", "android"],
-    "permissions": [
-      "barcode-scanner:allow-scan", 
-      "barcode-scanner:allow-cancel",
-      "barcode-scanner:allow-check-permissions",
-      "barcode-scanner:allow-open-app-settings",
-      "barcode-scanner:allow-request-permissions",
-      "barcode-scanner:deny-vibrate"
-    ]
-  }
+  "$schema": "../gen/schemas/mobile-schema.json",
+  "identifier": "mobile-capability",
+  "windows": [
+    "main"
+  ],
+  "platforms": [
+    "iOS",
+    "android"
+  ],
+  "permissions": [
+    "barcode-scanner:allow-scan",
+    "barcode-scanner:allow-cancel",
+    "barcode-scanner:allow-check-permissions",
+    "barcode-scanner:allow-open-app-settings",
+    "barcode-scanner:allow-request-permissions",
+    "barcode-scanner:deny-vibrate",
+    {
+      "identifier": "http:default",
+      "allow": [
+        {
+          "url": "http://**"
+        },
+        {
+          "url": "https://**"
+        }
+      ]
+    }
+  ]
+}

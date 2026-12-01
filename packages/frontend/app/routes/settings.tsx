@@ -17,6 +17,7 @@ import { api } from "~/client";
 import { mapUser } from "~/client";
 import { useAuthStore } from "~/stores/auth";
 import { useModelsStore } from "~/stores/models";
+import { useConnectionStore } from "~/stores/connection";
 import { toaster } from "~/components/ui/toaster";
 
 function formatMicros(micros: number): string {
@@ -30,6 +31,9 @@ export default function Settings() {
 
 	const { disabledModels, toggleEnabled, selectedModel, selectModel } =
 		useModelsStore();
+	const activeConnection = useConnectionStore((s) =>
+		s.profiles.find((p) => p.id === s.activeId),
+	);
 
 	const { data: me } = useQuery({ queryKey: ["me"], queryFn: api.me });
 	const { data: modelsRes } = useQuery({ queryKey: ["models"], queryFn: api.models });
@@ -125,6 +129,22 @@ export default function Settings() {
 						修改用户名
 					</Button>
 				</HStack>
+			</Box>
+
+			<Box borderWidth={1} rounded="2xl" p={4}>
+				<Heading size="sm" mb={1}>
+					连接方式
+				</Heading>
+				<Text fontSize="sm" color="fg.muted" mb={2}>
+					{activeConnection
+						? `当前：${activeConnection.label}（${activeConnection.mode}）· ${activeConnection.baseUrl || "Pika 同源"}`
+						: "当前：Pika 云端（登录后可用）"}
+				</Text>
+				<Link to="/connect">
+					<Button size="sm" variant="outline">
+						管理连接 / 切换 API
+					</Button>
+				</Link>
 			</Box>
 
 			<Box borderWidth={1} rounded="2xl" p={4}>

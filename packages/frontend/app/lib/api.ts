@@ -2,9 +2,22 @@
  * REST API 客户端（云端 Worker / 本地直连通用）
  */
 
-export const API_BASE: string =
+import { httpFetch } from "./http";
+
+const DEFAULT_API_BASE: string =
 	(import.meta.env.VITE_API_URL as string | undefined) ??
 	(import.meta.env.DEV ? "http://localhost:8787" : "");
+
+let apiBase: string = DEFAULT_API_BASE;
+
+/** 切换 Pika 云端地址（登录页 / 连接设置可覆盖） */
+export function setApiBase(base: string | null | undefined): void {
+	apiBase = (base ?? "").replace(/\/+$/, "") || DEFAULT_API_BASE;
+}
+
+export function getApiBase(): string {
+	return apiBase;
+}
 
 export interface TokenState {
 	access: string | null;
@@ -65,7 +78,7 @@ let refreshing: Promise<boolean> | null = null;
 async function doRefresh(): Promise<boolean> {
 	const { refresh } = tokenProvider();
 	if (!refresh) return false;
-	const res = await fetch(`${API_BASE}/api/auth/refresh`, {
+	const res = await httpFetch(`${apiBase}/api/auth/refresh`, {
 		method: "POST",
 		headers: { "content-type": "application/json" },
 		body: JSON.stringify({ refresh_token: refresh }),
@@ -91,7 +104,7 @@ export async function request<T>(
 	}
 	if (access) headers.set("authorization", `Bearer ${access}`);
 
-	const res = await fetch(`${API_BASE}${path}`, { ...init, headers });
+	const res = await httpFetch(`${apiBase}${path}`, { ...init, headers });
 
 	if (res.status === 401 && retry) {
 		refreshing ??= doRefresh().finally(() => {
@@ -116,7 +129,7 @@ export async function streamPost(
 	const { access } = tokenProvider();
 	const headers = new Headers({ "content-type": "application/json" });
 	if (access) headers.set("authorization", `Bearer ${access}`);
-	const res = await fetch(`${API_BASE}${path}`, {
+	const res = await httpFetch(`${apiBase}${path}`, {
 		method: "POST",
 		headers,
 		body: JSON.stringify(body),

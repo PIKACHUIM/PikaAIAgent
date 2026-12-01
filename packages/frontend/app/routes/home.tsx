@@ -43,7 +43,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { AssistantBubble, ChatBubbleMemoized } from "~/components/chat-bubble";
-import { chatClient, fileClient, api } from "~/client";
+import { chatClient, fileClient, api, refreshProviderModels } from "~/client";
 import { DEFAULT_CONVERSATION_ID, useChatStore } from "~/stores/chat";
 import { useMessagesStore } from "~/stores/messages";
 import { useConversationsStore } from "~/stores/conversations";
@@ -81,9 +81,15 @@ export default function Chat() {
 	useQuery({
 		queryKey: ["models"],
 		queryFn: async () => {
-			const res = await api.models();
-			setModels(res.models);
-			return res.models;
+			try {
+				const res = await api.models();
+				setModels(res.models);
+				return res.models;
+			} catch (err) {
+				await refreshProviderModels().catch(() => undefined);
+				if (useModelsStore.getState().models.length === 0) throw err;
+				return useModelsStore.getState().models;
+			}
 		},
 		staleTime: 60_000,
 	});
