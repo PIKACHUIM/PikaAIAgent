@@ -86,7 +86,8 @@ pnpm --filter workers db:migrate:local
 | `PAYMENT_PUBLIC_URL` | 支付回调使用的公网地址 |
 | `ZPAY_PID` / `ZPAY_KEY` / `ZPAY_GATEWAY` | 易支付商户配置，网关默认 `https://zpayz.cn/submit.php` |
 | `NOWPAYMENTS_API_KEY` / `NOWPAYMENTS_IPN_SECRET` | NowPayments 配置 |
-| `PLUNK_API_KEY` / `MAIL_FROM` | 邮件验证码 |
+| `MAIL_FROM` | 验证码发件人，默认 `noreply@52pika.com`（见 `wrangler.jsonc` 的 `vars`） |
+| `PLUNK_API_KEY` | 可选，Cloudflare Email Service 不可用时的第三方发信兜底 |
 | `BRAVE_API_KEY` | 联网搜索 |
 | `BROWSER_URL` | 可选，外部浏览器渲染服务 |
 
@@ -110,7 +111,16 @@ pnpm test        # vitest：计费、加密、MD5、易支付签名、连接模�
 
 上线前检查：
 
-- 邮箱验证码优先使用 Cloudflare Email Service 的 `send_email` 绑定（`EMAIL`），其次 `PLUNK_API_KEY`；两者都未配置时验证码只打印到 Worker 日志（`npx wrangler tail`），正式用户无法完成注册。启用 Cloudflare Email Service 后，在 `wrangler.jsonc` 加 `"send_email": [{ "name": "EMAIL" }]` 即可，无需第三方 API Key。
+- 邮箱验证码优先使用 Cloudflare Email Service 的 `send_email` 绑定（`EMAIL`），其次 `PLUNK_API_KEY`；两者都未配置时验证码只打印到 Worker 日志（`npx wrangler tail`），正式用户无法完成注册。
+  当前 `52pika.com` 已开通 Email Sending，`wrangler.jsonc` 中已声明绑定与发件人，无需第三方 API Key：
+
+  ```jsonc
+  "vars": { "MAIL_FROM": "noreply@52pika.com" },
+  "send_email": [{ "name": "EMAIL", "allowed_sender_addresses": ["noreply@52pika.com"] }]
+  ```
+
+  换域名时的步骤：`cd packages/workers && npx wrangler email sending enable <domain>`（自动写入 SPF/DKIM/MX），把 `MAIL_FROM` 与 `allowed_sender_addresses` 改成新域名后重新部署；用 `npx wrangler email sending settings <domain>` 确认 `Enabled: true`、`DKIM selector: cf-bounce`。
+  已验证：生产环境注册接口发出的验证码邮件携带 `d=52pika.com` DKIM 签名，`dkim=pass`、`dmarc=pass`，验证码可直接用于 `/api/auth/verify` 完成注册。
 - 首个注册用户自动成为管理员；之后可用 `ADMIN_EMAIL` 指定管理员邮箱。
 - 首次登录后到「管理后台 → 渠道 / 模型」添加上游渠道与模型，否则对话与生成无可用模型。
 - `workers.dev` 域名在部分网络下不可直连，建议绑定自有域名的 Custom Domain（需 DNS 编辑权限）。

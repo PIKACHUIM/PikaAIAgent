@@ -18,6 +18,8 @@
 	},
 	"vars": {
 		"APP_NAME": "Pika AI",
+		// 发件人地址（Cloudflare Email Sending / Plunk 共用）
+		"MAIL_FROM": "noreply@52pika.com",
 		// d1 | postgres
 		"STORAGE_DRIVER": "d1",
 		// 允许跨域访问的来源，逗号分隔；Tauri 客户端来源已内置
@@ -51,6 +53,13 @@
 			"binding": "BUCKET",
 			"bucket_name": "pika-ai-files",
 			"preview_bucket_name": "pika-ai-files"
+		}
+	],
+	// Cloudflare Email Sending 绑定（生产发信，替代第三方 API Key）
+	"send_email": [
+		{
+			"name": "EMAIL",
+			"allowed_sender_addresses": ["noreply@52pika.com"]
 		}
 	]
 }

@@ -27,6 +27,25 @@ check() {
 	fi
 }
 
+# POST 检查：用于验证写接口的鉴权/校验链路，只发送必然被拒绝的请求，不产生数据
+check_post() {
+	local name="$1" expected="$2" url="$3" data="$4"
+	local resp code
+	resp=$(curl -s -w $'\n%{http_code}' --max-time 30 -X POST \
+		-H 'content-type: application/json' --data "$data" "$url" || true)
+	code="${resp##*$'\n'}"
+	body="${resp%$'\n'*}"
+	if [ "$code" = "$expected" ]; then
+		echo "PASS $name ($code)"
+		pass=$((pass + 1))
+	else
+		echo "FAIL $name expected $expected got $code <- $url"
+		printf '%s\n' "$body" | head -c 300
+		echo
+		fail=$((fail + 1))
+	fi
+}
+
 echo "Smoke testing $BASE"
 
 check "health" 200 "$BASE/api/health"
@@ -50,6 +69,9 @@ fi
 
 check "spa deep link" 200 "$BASE/workbench"
 check "admin guard" 401 "$BASE/api/admin/stats"
+check_post "signup code rejects bad email" 400 "$BASE/api/auth/send-code" '{"email":"not-an-email"}'
+check_post "signup rejects short password" 400 "$BASE/api/auth/signup" '{"email":"smoke@pika.test","username":"smoke","password":"123"}'
+check_post "signin rejects unknown user" 401 "$BASE/api/auth/signin" '{"email":"smoke@pika.test","password":"PikaSmoke12345"}'
 
 echo "passed=$pass failed=$fail"
 [ "$fail" -eq 0 ]

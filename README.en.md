@@ -86,7 +86,8 @@ Set these in `packages/workers/.dev.vars` locally, or via `wrangler secret put` 
 | `PAYMENT_PUBLIC_URL` | Public base URL for payment callbacks |
 | `ZPAY_PID` / `ZPAY_KEY` / `ZPAY_GATEWAY` | zpay merchant settings (gateway defaults to `https://zpayz.cn/submit.php`) |
 | `NOWPAYMENTS_API_KEY` / `NOWPAYMENTS_IPN_SECRET` | NowPayments settings |
-| `PLUNK_API_KEY` / `MAIL_FROM` | Email verification codes |
+| `MAIL_FROM` | Verification mail sender, defaults to `noreply@52pika.com` (see `vars` in `wrangler.jsonc`) |
+| `PLUNK_API_KEY` | Optional third-party fallback when Cloudflare Email Service is unavailable |
 | `BRAVE_API_KEY` | Web search |
 | `BROWSER_URL` | Optional external browser rendering service |
 
@@ -110,7 +111,16 @@ The `database_id` in `packages/workers/wrangler.jsonc` must be the real D1 datab
 
 Before going live:
 
-- Verification codes prefer the Cloudflare Email Service `send_email` binding (`EMAIL`) and fall back to `PLUNK_API_KEY`; with neither configured the codes are only printed to Worker logs (`npx wrangler tail`) and real users cannot sign up. Once Email Service is enabled for the domain, add `"send_email": [{ "name": "EMAIL" }]` to `wrangler.jsonc` — no third-party API key required.
+- Verification codes prefer the Cloudflare Email Service `send_email` binding (`EMAIL`) and fall back to `PLUNK_API_KEY`; with neither configured the codes are only printed to Worker logs (`npx wrangler tail`) and real users cannot sign up.
+  `52pika.com` already has Email Sending enabled, and `wrangler.jsonc` declares both the binding and the sender, so no third-party API key is needed:
+
+  ```jsonc
+  "vars": { "MAIL_FROM": "noreply@52pika.com" },
+  "send_email": [{ "name": "EMAIL", "allowed_sender_addresses": ["noreply@52pika.com"] }]
+  ```
+
+  For a new domain: `cd packages/workers && npx wrangler email sending enable <domain>` (it writes SPF/DKIM/MX), update `MAIL_FROM` plus `allowed_sender_addresses`, redeploy, then confirm `Enabled: true` and `DKIM selector: cf-bounce` via `npx wrangler email sending settings <domain>`.
+  Verified in production: the code mail sent by the signup endpoint carries a `d=52pika.com` DKIM signature (`dkim=pass`, `dmarc=pass`) and the received code completes `/api/auth/verify`.
 - The first registered user becomes the admin; afterwards `ADMIN_EMAIL` can pin the admin address.
 - Add an upstream channel and models in “Admin → Channels / Models” before chatting or generating media.
 - `workers.dev` is unreachable on some networks; bind a Custom Domain on your own zone (needs DNS edit permission).
