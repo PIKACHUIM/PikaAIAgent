@@ -17,12 +17,13 @@ import { api } from "~/client";
 import { useAuthStore } from "~/stores/auth";
 import { toaster } from "~/components/ui/toaster";
 
-type Tab = "today" | "notes" | "tasks" | "memory" | "automation";
+type Tab = "today" | "notes" | "tasks" | "project" | "memory" | "automation";
 
 const TABS: Array<{ key: Tab; label: string }> = [
 	{ key: "today", label: "今日" },
 	{ key: "notes", label: "笔记" },
 	{ key: "tasks", label: "任务" },
+	{ key: "project", label: "项目" },
 	{ key: "memory", label: "记忆" },
 	{ key: "automation", label: "自动化" },
 ];
@@ -65,6 +66,7 @@ export default function Workbench() {
 			{tab === "today" && <Today />}
 			{tab === "notes" && <Notes />}
 			{tab === "tasks" && <Tasks />}
+			{tab === "project" && <Projects />}
 			{tab === "memory" && <MemoryPanel />}
 			{tab === "automation" && <Automations />}
 		</VStack>
@@ -269,6 +271,97 @@ function Tasks() {
 					</Button>
 				</HStack>
 			))}
+		</VStack>
+	);
+}
+
+function Projects() {
+	const qc = useQueryClient();
+	const { data } = useQuery({ queryKey: ["projects"], queryFn: api.projects.list });
+	const [name, setName] = useState("");
+	const [description, setDescription] = useState("");
+	const create = useMutation({
+		mutationFn: () => api.projects.create({ name, description }),
+		onSuccess: () => {
+			setName("");
+			setDescription("");
+			qc.invalidateQueries({ queryKey: ["projects"] });
+		},
+	});
+	const update = useMutation({
+		mutationFn: (args: { id: string; status: string }) =>
+			api.projects.update(args.id, { status: args.status }),
+		onSuccess: () => qc.invalidateQueries({ queryKey: ["projects"] }),
+	});
+	const remove = useMutation({
+		mutationFn: (id: string) => api.projects.remove(id),
+		onSuccess: () => qc.invalidateQueries({ queryKey: ["projects"] }),
+	});
+	return (
+		<VStack align="stretch" gap={3}>
+			<Box borderWidth={1} rounded="2xl" p={4}>
+				<Input
+					size="sm"
+					placeholder="项目名称"
+					value={name}
+					onChange={(e) => setName(e.target.value)}
+					mb={2}
+				/>
+				<Input
+					size="sm"
+					placeholder="一句话描述"
+					value={description}
+					onChange={(e) => setDescription(e.target.value)}
+					mb={2}
+				/>
+				<Button size="sm" disabled={!name.trim()} onClick={() => create.mutate()}>
+					创建项目
+				</Button>
+			</Box>
+			{(data?.projects ?? []).map((p) => (
+				<Box key={p.id} borderWidth={1} rounded="xl" p={3}>
+					<HStack justify="space-between" flexWrap="wrap">
+						<HStack gap={2}>
+							<Text fontSize="sm" fontWeight="medium">
+								{p.name}
+							</Text>
+							<Badge colorPalette={p.status === "active" ? "green" : "gray"}>
+								{p.status}
+							</Badge>
+						</HStack>
+						<HStack gap={1}>
+							<Button
+								size="xs"
+								variant="ghost"
+								onClick={() =>
+									update.mutate({
+										id: p.id,
+										status: p.status === "active" ? "archived" : "active",
+									})
+								}
+							>
+								{p.status === "active" ? "归档" : "启用"}
+							</Button>
+							<Button
+								size="xs"
+								variant="ghost"
+								colorPalette="red"
+								onClick={() => remove.mutate(p.id)}
+							>
+								删除
+							</Button>
+						</HStack>
+					</HStack>
+					<Text fontSize="xs" color="fg.muted">
+						{p.description || "无描述"}
+					</Text>
+				</Box>
+			))}
+			{!data?.projects?.length && (
+				<Text fontSize="sm" color="fg.muted">
+					还没有项目，先创建一个。
+				</Text>
+			)}
 		</VStack>
 	);
 }

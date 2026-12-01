@@ -217,3 +217,59 @@ automationsRoutes.delete("/:id", async (c) => {
 	await r.automations.delete(automation.id);
 	return c.json({ ok: true });
 });
+
+/* -------------------------------- 项目 -------------------------------- */
+
+export const projectsRoutes = new Hono<HonoApp>();
+projectsRoutes.use("*", requireAuth);
+
+projectsRoutes.get("/", async (c) => {
+	const user = c.get("user");
+	if (!user) throw unauthorized();
+	return c.json({ projects: await repo(c.env).projects.list(user.id) });
+});
+
+projectsRoutes.post("/", async (c) => {
+	const user = c.get("user");
+	if (!user) throw unauthorized();
+	const body = (await c.req.json()) as { name?: string; description?: string };
+	const name = body.name?.trim();
+	if (!name) throw badRequest("name 必填");
+	const project = await repo(c.env).projects.create({
+		user_id: user.id,
+		name,
+		description: body.description,
+	});
+	return c.json({ project });
+});
+
+projectsRoutes.patch("/:id", async (c) => {
+	const user = c.get("user");
+	if (!user) throw unauthorized();
+	const r = repo(c.env);
+	const project = await r.projects.findById(c.req.param("id"));
+	if (!project) throw notFound("项目不存在");
+	if (project.user_id !== user.id) throw forbidden();
+	const body = (await c.req.json()) as {
+		name?: string;
+		description?: string;
+		status?: string;
+	};
+	const updated = await r.projects.update(project.id, {
+		...(body.name !== undefined ? { name: body.name } : {}),
+		...(body.description !== undefined ? { description: body.description } : {}),
+		...(body.status !== undefined ? { status: body.status } : {}),
+	});
+	return c.json({ project: updated });
+});
+
+projectsRoutes.delete("/:id", async (c) => {
+	const user = c.get("user");
+	if (!user) throw unauthorized();
+	const r = repo(c.env);
+	const project = await r.projects.findById(c.req.param("id"));
+	if (!project) throw notFound("项目不存在");
+	if (project.user_id !== user.id) throw forbidden();
+	await r.projects.delete(project.id);
+	return c.json({ ok: true });
+});

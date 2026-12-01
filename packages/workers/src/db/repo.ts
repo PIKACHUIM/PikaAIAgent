@@ -5,6 +5,7 @@
 import { type Kysely, sql } from "kysely";
 import type {
 	ApiKey,
+	Project,
 	Channel,
 	Conversation,
 	Database,
@@ -1333,6 +1334,56 @@ export class Repo {
 
 		delete: async (id: string): Promise<void> => {
 			await this.db.deleteFrom("notes").where("id", "=", id).execute();
+		},
+	};
+
+	projects = {
+		list: async (userId: string): Promise<Project[]> =>
+			this.db
+				.selectFrom("projects")
+				.selectAll()
+				.where("user_id", "=", userId)
+				.orderBy("updated_at", "desc")
+				.execute(),
+
+		findById: async (id: string): Promise<Project | null> =>
+			(await this.db
+				.selectFrom("projects")
+				.selectAll()
+				.where("id", "=", id)
+				.executeTakeFirst()) ?? null,
+
+		create: async (data: {
+			user_id: string;
+			name: string;
+			description?: string;
+		}): Promise<Project> => {
+			const ts = now();
+			return this.db
+				.insertInto("projects")
+				.values({
+					id: uid("proj"),
+					user_id: data.user_id,
+					name: data.name,
+					description: data.description ?? "",
+					status: "active",
+					created_at: ts,
+					updated_at: ts,
+				})
+				.returningAll()
+				.executeTakeFirstOrThrow();
+		},
+
+		update: async (id: string, data: Partial<Project>): Promise<Project> =>
+			this.db
+				.updateTable("projects")
+				.set({ ...data, updated_at: now() })
+				.where("id", "=", id)
+				.returningAll()
+				.executeTakeFirstOrThrow(),
+
+		delete: async (id: string): Promise<void> => {
+			await this.db.deleteFrom("projects").where("id", "=", id).execute();
 		},
 	};
 

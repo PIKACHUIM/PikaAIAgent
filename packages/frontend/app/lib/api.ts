@@ -450,6 +450,21 @@ export const api = {
 		remove: (id: string) =>
 			request<{ ok: boolean }>(`/api/notes/${id}`, { method: "DELETE" }),
 	},
+	projects: {
+		list: () => request<{ projects: ProjectRow[] }>("/api/projects"),
+		create: (data: { name: string; description?: string }) =>
+			request<{ project: ProjectRow }>("/api/projects", {
+				method: "POST",
+				body: JSON.stringify(data),
+			}),
+		update: (id: string, data: Record<string, unknown>) =>
+			request<{ project: ProjectRow }>(`/api/projects/${id}`, {
+				method: "PATCH",
+				body: JSON.stringify(data),
+			}),
+		remove: (id: string) =>
+			request<{ ok: boolean }>(`/api/projects/${id}`, { method: "DELETE" }),
+	},
 	tasks: {
 		list: () => request<{ tasks: TaskRow[] }>("/api/tasks"),
 		create: (data: { title: string; notes?: string; priority?: number; due_at?: string }) =>
@@ -910,6 +925,16 @@ export interface NoteRow {
 	id: string;
 	title: string;
 	content: string;
+	created_at: string;
+	updated_at: string;
+}
+
+export interface ProjectRow {
+	id: string;
+	user_id: string;
+	name: string;
+	description: string;
+	status: string;
 	created_at: string;
 	updated_at: string;
 }

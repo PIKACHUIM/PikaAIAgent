@@ -22,6 +22,7 @@ import {
 	automationsRoutes,
 	memoriesRoutes,
 	notesRoutes,
+	projectsRoutes,
 	tasksRoutes,
 } from "./routes/workbench";
 
@@ -93,6 +94,7 @@ app.route("/api/workspaces", workspaceRoutes);
 app.route("/api/agents", agentRoutes);
 app.route("/api/payments", paymentRoutes);
 app.route("/api/notes", notesRoutes);
+app.route("/api/projects", projectsRoutes);
 app.route("/api/tasks", tasksRoutes);
 app.route("/api/memories", memoriesRoutes);
 app.route("/api/automations", automationsRoutes);

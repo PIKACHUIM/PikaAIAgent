@@ -284,6 +284,16 @@ export interface Note {
 	updated_at: string;
 }
 
+export interface Project {
+	id: string;
+	user_id: string;
+	name: string;
+	description: string;
+	status: string;
+	created_at: string;
+	updated_at: string;
+}
+
 export interface Task {
 	id: string;
 	user_id: string;
@@ -394,6 +404,7 @@ export interface Database {
 	workspaces: Workspace;
 	workspace_files: WorkspaceFile;
 	notes: Note;
+	projects: Project;
 	tasks: Task;
 	memories: Memory;
 	automations: Automation;
