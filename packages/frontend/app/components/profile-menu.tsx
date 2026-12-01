@@ -6,6 +6,7 @@ import {
 	LuImage,
 	LuListTodo,
 	LuLanguages,
+	LuFolderOpen,
 	LuSun,
 	LuMoon,
 } from "react-icons/lu";
@@ -148,6 +149,14 @@ export function ProfileMenu() {
 					>
 						<Icon as={LuSettings} />
 						<Text>{t("menu.recharge")}</Text>
+					</MenuItem>
+					<MenuItem
+						value="local"
+						rounded="xl"
+						onClick={() => navigate("/local")}
+					>
+						<Icon as={LuFolderOpen} />
+						<Text>{t("menu.local")}</Text>
 					</MenuItem>
 					<MenuItem
 						value="media"

@@ -1,6 +1,184 @@
+use std::fs;
+use std::path::{Path, PathBuf};
+use tauri::Manager;
+
+#[derive(serde::Serialize)]
+struct LocalEntry {
+  name: String,
+  path: String,
+  is_dir: bool,
+  size: u64,
+}
+
+#[derive(serde::Serialize)]
+struct CommandResult {
+  code: i32,
+  stdout: String,
+  stderr: String,
+}
+
+fn local_root(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+  let base = app.path().app_data_dir().map_err(|e| e.to_string())?;
+  let root = base.join("local-workspace");
+  fs::create_dir_all(&root).map_err(|e| e.to_string())?;
+  root.canonicalize().map_err(|e| e.to_string())
+}
+
+fn normalize_join(root: &Path, rel: &str) -> Result<PathBuf, String> {
+  if rel.contains(':') {
+    return Err("不允许使用绝对路径".into());
+  }
+  let cleaned = rel.replace('\\', "/");
+  if cleaned.split('/').any(|part| part == "..") {
+    return Err("不允许使用 .. 路径".into());
+  }
+  Ok(root.join(cleaned.trim_start_matches('/')))
+}
+
+fn resolve_existing(root: &Path, rel: &str) -> Result<PathBuf, String> {
+  let joined = normalize_join(root, rel)?;
+  let canonical = joined
+    .canonicalize()
+    .map_err(|e| format!("路径不存在或不可访问：{e}"))?;
+  if !canonical.starts_with(root) {
+    return Err("路径超出本地工作区".into());
+  }
+  Ok(canonical)
+}
+
+fn relative_path(root: &Path, path: &Path) -> String {
+  path.strip_prefix(root)
+    .unwrap_or(path)
+    .to_string_lossy()
+    .replace('\\', "/")
+}
+
+fn truncate(bytes: Vec<u8>) -> String {
+  let text = String::from_utf8_lossy(&bytes).to_string();
+  if text.chars().count() > 100_000 {
+    text.chars().take(100_000).collect::<String>() + "\n…（输出已截断）"
+  } else {
+    text
+  }
+}
+
+#[tauri::command]
+fn local_workspace_root(app: tauri::AppHandle) -> Result<String, String> {
+  Ok(local_root(&app)?.display().to_string())
+}
+
+#[tauri::command]
+fn local_list_dir(app: tauri::AppHandle, path: String) -> Result<Vec<LocalEntry>, String> {
+  let root = local_root(&app)?;
+  let dir = if path.trim().is_empty() {
+    root.clone()
+  } else {
+    resolve_existing(&root, &path)?
+  };
+  if !dir.is_dir() {
+    return Err("目标不是目录".into());
+  }
+  let mut entries = Vec::new();
+  let iter = fs::read_dir(&dir).map_err(|e| e.to_string())?;
+  for item in iter {
+    let item = item.map_err(|e| e.to_string())?;
+    let meta = item.metadata().map_err(|e| e.to_string())?;
+    entries.push(LocalEntry {
+      name: item.file_name().to_string_lossy().to_string(),
+      path: relative_path(&root, &item.path()),
+      is_dir: meta.is_dir(),
+      size: meta.len(),
+    });
+  }
+  entries.sort_by(|a, b| b.is_dir.cmp(&a.is_dir).then(a.name.cmp(&b.name)));
+  Ok(entries)
+}
+
+#[tauri::command]
+fn local_read_file(app: tauri::AppHandle, path: String) -> Result<String, String> {
+  let root = local_root(&app)?;
+  let file = resolve_existing(&root, &path)?;
+  if !file.is_file() {
+    return Err("目标不是文件".into());
+  }
+  let meta = fs::metadata(&file).map_err(|e| e.to_string())?;
+  if meta.len() > 1_000_000 {
+    return Err("文件超过 1MB，暂不支持在编辑器中打开".into());
+  }
+  fs::read_to_string(&file).map_err(|e| format!("读取失败：{e}"))
+}
+
+#[tauri::command]
+fn local_write_file(
+  app: tauri::AppHandle,
+  path: String,
+  content: String,
+) -> Result<(), String> {
+  if content.len() > 2_000_000 {
+    return Err("内容超过 2MB".into());
+  }
+  let root = local_root(&app)?;
+  let target = normalize_join(&root, &path)?;
+  if target == root {
+    return Err("不能写入工作区根目录".into());
+  }
+  let parent = target.parent().ok_or("无效路径")?;
+  fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+  let canonical_parent = parent.canonicalize().map_err(|e| e.to_string())?;
+  if !canonical_parent.starts_with(&root) {
+    return Err("路径超出本地工作区".into());
+  }
+  fs::write(&target, content).map_err(|e| format!("写入失败：{e}"))
+}
+
+#[tauri::command]
+fn local_run_command(
+  app: tauri::AppHandle,
+  program: String,
+  args: Vec<String>,
+  cwd: String,
+) -> Result<CommandResult, String> {
+  let root = local_root(&app)?;
+  let name = program.trim();
+  if name.is_empty() {
+    return Err("命令不能为空".into());
+  }
+  if name.contains('/') || name.contains('\\') || name.contains(':') {
+    return Err("只允许执行 PATH 中的命令名".into());
+  }
+  if args.len() > 64 || args.iter().any(|arg| arg.len() > 4096) {
+    return Err("参数过多或过长".into());
+  }
+  let workdir = if cwd.trim().is_empty() {
+    root.clone()
+  } else {
+    resolve_existing(&root, &cwd)?
+  };
+  if !workdir.is_dir() {
+    return Err("工作目录无效".into());
+  }
+  let output = std::process::Command::new(name)
+    .args(&args)
+    .current_dir(&workdir)
+    .output()
+    .map_err(|e| format!("启动命令失败：{e}"))?;
+  Ok(CommandResult {
+    code: output.status.code().unwrap_or(-1),
+    stdout: truncate(output.stdout),
+    stderr: truncate(output.stderr),
+  })
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
   tauri::Builder::default()
+    .invoke_handler(tauri::generate_handler![
+      local_workspace_root,
+      local_list_dir,
+      local_read_file,
+      local_write_file,
+      local_run_command
+    ])
     .setup(|app| {
       #[cfg(mobile)]
       app.handle().plugin(tauri_plugin_barcode_scanner::init())?;
@@ -17,4 +195,29 @@ pub fn run() {
     })
     .run(tauri::generate_context!())
     .expect("error while running tauri application");
+}
+
+#[cfg(test)]
+mod tests {
+  use super::normalize_join;
+
+  #[test]
+  fn joins_relative_paths() {
+    let root = std::env::temp_dir();
+    let joined = normalize_join(&root, "notes/todo.md").expect("join");
+    assert!(joined.ends_with("notes/todo.md"));
+  }
+
+  #[test]
+  fn rejects_parent_traversal() {
+    let root = std::env::temp_dir();
+    assert!(normalize_join(&root, "../escape.txt").is_err());
+    assert!(normalize_join(&root, "notes/../../escape.txt").is_err());
+  }
+
+  #[test]
+  fn rejects_absolute_paths() {
+    let root = std::env::temp_dir();
+    assert!(normalize_join(&root, "C:/Windows/win.ini").is_err());
+  }
 }

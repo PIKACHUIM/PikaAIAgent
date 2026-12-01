@@ -15,6 +15,7 @@ Pika AI 是一个可自托管的 AI 工作台：云端为 Cloudflare Worker + We
   - Pika 云端：登录后同步云端模型与额度，统一走 `/v1` 网关计费
 - 生图与视频：OpenAI 兼容生图、MiniMax / Grok 异步视频任务，任务进度由 Cron 推进
 - 工作空间：上传文件、解压 zip、从 GitHub 归档导入、浏览与下载
+- 本地工作区（桌面端）：在受限目录内浏览/编辑文件、执行 PATH 命令；移动端与浏览器不可用
 - Skills / Rules / MCP / SkillHub：启用的规则与技能注入 system prompt，MCP 工具参与对话
 - 工作台：笔记、任务、记忆、自动化（Cron）
 - Agent 团队：多角色拆解目标、并行执行、记录运行结果与费用
@@ -117,6 +118,8 @@ GitHub Actions：
 
 - `.github/workflows/ci.yml`：类型检查与单元测试
 - `.github/workflows/release.yml`：打 `v*` 标签后构建 macOS（arm64/x64）、Linux、Windows 安装包并创建草稿 Release
+- `.github/workflows/android.yml` / `ios.yml`：手动触发，产出 APK 与未签名 iOS 构建
+- `.github/workflows/deploy.yml`：手动触发，写入 D1 ID、构建前端、执行远端迁移并部署 Worker（需配置 `CLOUDFLARE_API_TOKEN`、`CLOUDFLARE_ACCOUNT_ID`、`D1_DATABASE_ID`）
 
 移动端安装包需在具备签名证书的环境构建，或使用 Tauri 官方移动端流水线补充签名配置。
 
@@ -140,4 +143,4 @@ GitHub Actions：
 
 - 上游渠道 Key 使用 AES-GCM 加密存储；用户 API Key 只存哈希与前缀
 - 支付回调校验签名与金额，订单发放幂等
-- 云端与客户端的工作空间默认只做文件存储与浏览，不执行用户命令
+- 云端工作空间只做文件存储与浏览；桌面端本地工作区把文件与命令限制在应用数据目录内，命令只接受 PATH 中的程序名，不经过 shell

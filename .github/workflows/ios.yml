@@ -1,0 +1,32 @@
+name: iOS
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios,aarch64-apple-ios-sim,x86_64-apple-ios
+      - run: pnpm install --frozen-lockfile
+      - name: Init iOS project
+        working-directory: packages/frontend
+        run: pnpm tauri ios init
+      - name: Build unsigned app
+        working-directory: packages/frontend
+        run: pnpm tauri ios build --no-sign
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pika-ai-ios
+          path: packages/frontend/src-tauri/gen/apple/build/**
+          if-no-files-found: warn
