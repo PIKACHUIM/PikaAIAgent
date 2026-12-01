@@ -7,9 +7,18 @@ on:
 
 jobs:
   build:
-    runs-on: macos-latest
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
+      - name: Select a pre-26 Xcode
+        run: |
+          set +e
+          ls -d /Applications/Xcode*.app
+          for v in 16.4 16.3 16.2 16.1 16.0 15.4; do
+            d="/Applications/Xcode_$v.app"
+            if [ -d "$d" ]; then sudo xcode-select -s "$d"; echo "using $d"; break; fi
+          done
+          xcodebuild -version
       - uses: pnpm/action-setup@v4
         with:
           version: 10
@@ -30,5 +39,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: pika-ai-ios
-          path: packages/frontend/src-tauri/gen/apple/build/**
+          path: packages/frontend/src-tauri/gen/apple/build/arm64-sim/*.app
           if-no-files-found: warn
