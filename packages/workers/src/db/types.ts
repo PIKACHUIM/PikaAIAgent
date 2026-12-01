@@ -274,6 +274,48 @@ export interface WorkspaceFile {
 	created_at: string;
 }
 
+export interface Note {
+	id: string;
+	user_id: string;
+	title: string;
+	content: string;
+	created_at: string;
+	updated_at: string;
+}
+
+export interface Task {
+	id: string;
+	user_id: string;
+	title: string;
+	notes: string;
+	status: "todo" | "doing" | "done";
+	priority: number;
+	due_at: string | null;
+	created_at: string;
+	updated_at: string;
+}
+
+export interface Memory {
+	id: string;
+	user_id: string;
+	key: string;
+	content: string;
+	created_at: string;
+	updated_at: string;
+}
+
+export interface Automation {
+	id: string;
+	user_id: string;
+	name: string;
+	prompt: string;
+	schedule_cron: string;
+	enabled: number;
+	last_run_at: string | null;
+	created_at: string;
+	updated_at: string;
+}
+
 export interface Setting {
 	key: string;
 	value: string;
@@ -309,5 +351,9 @@ export interface Database {
 	mcp_servers: McpServer;
 	workspaces: Workspace;
 	workspace_files: WorkspaceFile;
+	notes: Note;
+	tasks: Task;
+	memories: Memory;
+	automations: Automation;
 	schema_migrations: SchemaMigration;
 }

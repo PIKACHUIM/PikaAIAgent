@@ -12,7 +12,10 @@ import type {
 	Group,
 	LedgerEntry,
 	Message,
+	Automation,
 	McpServer,
+	Memory,
+	Note,
 	MediaJob,
 	Model,
 	Plan,
@@ -22,6 +25,7 @@ import type {
 	RefreshToken,
 	Setting,
 	Skill,
+	Task,
 	Workspace,
 	WorkspaceFile,
 	Subscription,
@@ -1274,6 +1278,193 @@ export class Repo {
 				.where("workspace_id", "=", workspaceId)
 				.where("path", "=", path)
 				.execute();
+		},
+	};
+
+	/* ------------------------ 笔记 / 任务 / 记忆 ------------------------- */
+
+	notes = {
+		list: async (userId: string): Promise<Note[]> =>
+			this.db
+				.selectFrom("notes")
+				.selectAll()
+				.where("user_id", "=", userId)
+				.orderBy("updated_at", "desc")
+				.execute(),
+
+		create: async (data: {
+			user_id: string;
+			title?: string;
+			content?: string;
+		}): Promise<Note> => {
+			const ts = now();
+			return this.db
+				.insertInto("notes")
+				.values({
+					id: uid("note"),
+					user_id: data.user_id,
+					title: data.title ?? "",
+					content: data.content ?? "",
+					created_at: ts,
+					updated_at: ts,
+				})
+				.returningAll()
+				.executeTakeFirstOrThrow();
+		},
+
+		update: async (id: string, data: Partial<Note>): Promise<Note> =>
+			this.db
+				.updateTable("notes")
+				.set({ ...data, updated_at: now() })
+				.where("id", "=", id)
+				.returningAll()
+				.executeTakeFirstOrThrow(),
+
+		delete: async (id: string): Promise<void> => {
+			await this.db.deleteFrom("notes").where("id", "=", id).execute();
+		},
+	};
+
+	tasks = {
+		list: async (userId: string): Promise<Task[]> =>
+			this.db
+				.selectFrom("tasks")
+				.selectAll()
+				.where("user_id", "=", userId)
+				.orderBy("status", "asc")
+				.orderBy("priority", "desc")
+				.orderBy("created_at", "desc")
+				.execute(),
+
+		create: async (data: {
+			user_id: string;
+			title: string;
+			notes?: string;
+			priority?: number;
+			due_at?: string | null;
+		}): Promise<Task> => {
+			const ts = now();
+			return this.db
+				.insertInto("tasks")
+				.values({
+					id: uid("task"),
+					user_id: data.user_id,
+					title: data.title,
+					notes: data.notes ?? "",
+					status: "todo",
+					priority: data.priority ?? 0,
+					due_at: data.due_at ?? null,
+					created_at: ts,
+					updated_at: ts,
+				})
+				.returningAll()
+				.executeTakeFirstOrThrow();
+		},
+
+		update: async (id: string, data: Partial<Task>): Promise<Task> =>
+			this.db
+				.updateTable("tasks")
+				.set({ ...data, updated_at: now() })
+				.where("id", "=", id)
+				.returningAll()
+				.executeTakeFirstOrThrow(),
+
+		delete: async (id: string): Promise<void> => {
+			await this.db.deleteFrom("tasks").where("id", "=", id).execute();
+		},
+	};
+
+	memories = {
+		list: async (userId: string): Promise<Memory[]> =>
+			this.db
+				.selectFrom("memories")
+				.selectAll()
+				.where("user_id", "=", userId)
+				.orderBy("updated_at", "desc")
+				.execute(),
+
+		upsert: async (data: {
+			user_id: string;
+			key: string;
+			content: string;
+		}): Promise<Memory> => {
+			const existing = await this.db
+				.selectFrom("memories")
+				.selectAll()
+				.where("user_id", "=", data.user_id)
+				.where("key", "=", data.key)
+				.executeTakeFirst();
+			const ts = now();
+			if (existing) {
+				return this.db
+					.updateTable("memories")
+					.set({ content: data.content, updated_at: ts })
+					.where("id", "=", existing.id)
+					.returningAll()
+					.executeTakeFirstOrThrow();
+			}
+			return this.db
+				.insertInto("memories")
+				.values({
+					id: uid("mem"),
+					user_id: data.user_id,
+					key: data.key,
+					content: data.content,
+					created_at: ts,
+					updated_at: ts,
+				})
+				.returningAll()
+				.executeTakeFirstOrThrow();
+		},
+
+		delete: async (id: string): Promise<void> => {
+			await this.db.deleteFrom("memories").where("id", "=", id).execute();
+		},
+	};
+
+	automations = {
+		list: async (userId: string): Promise<Automation[]> =>
+			this.db
+				.selectFrom("automations")
+				.selectAll()
+				.where("user_id", "=", userId)
+				.orderBy("created_at", "desc")
+				.execute(),
+
+		create: async (data: {
+			user_id: string;
+			name: string;
+			prompt: string;
+			schedule_cron: string;
+		}): Promise<Automation> => {
+			const ts = now();
+			return this.db
+				.insertInto("automations")
+				.values({
+					id: uid("auto"),
+					user_id: data.user_id,
+					name: data.name,
+					prompt: data.prompt,
+					schedule_cron: data.schedule_cron,
+					enabled: 1,
+					last_run_at: null,
+					created_at: ts,
+					updated_at: ts,
+				})
+				.returningAll()
+				.executeTakeFirstOrThrow();
+		},
+
+		update: async (id: string, data: Partial<Automation>): Promise<Automation> =>
+			this.db
+				.updateTable("automations")
+				.set({ ...data, updated_at: now() })
+				.where("id", "=", id)
+				.returningAll()
+				.executeTakeFirstOrThrow(),
+
+		delete: async (id: string): Promise<void> => {
+			await this.db.deleteFrom("automations").where("id", "=", id).execute();
 		},
 	};
 

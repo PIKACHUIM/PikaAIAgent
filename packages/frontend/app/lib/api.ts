@@ -429,6 +429,63 @@ export const api = {
 		},
 	},
 
+	// 工作台
+	notes: {
+		list: () => request<{ notes: NoteRow[] }>("/api/notes"),
+		create: (data: { title?: string; content?: string }) =>
+			request<{ note: NoteRow }>("/api/notes", {
+				method: "POST",
+				body: JSON.stringify(data),
+			}),
+		update: (id: string, data: { title?: string; content?: string }) =>
+			request<{ note: NoteRow }>(`/api/notes/${id}`, {
+				method: "PATCH",
+				body: JSON.stringify(data),
+			}),
+		remove: (id: string) =>
+			request<{ ok: boolean }>(`/api/notes/${id}`, { method: "DELETE" }),
+	},
+	tasks: {
+		list: () => request<{ tasks: TaskRow[] }>("/api/tasks"),
+		create: (data: { title: string; notes?: string; priority?: number; due_at?: string }) =>
+			request<{ task: TaskRow }>("/api/tasks", {
+				method: "POST",
+				body: JSON.stringify(data),
+			}),
+		update: (id: string, data: Record<string, unknown>) =>
+			request<{ task: TaskRow }>(`/api/tasks/${id}`, {
+				method: "PATCH",
+				body: JSON.stringify(data),
+			}),
+		remove: (id: string) =>
+			request<{ ok: boolean }>(`/api/tasks/${id}`, { method: "DELETE" }),
+	},
+	memories: {
+		list: () => request<{ memories: MemoryRow[] }>("/api/memories"),
+		upsert: (data: { key: string; content: string }) =>
+			request<{ memory: MemoryRow }>("/api/memories", {
+				method: "POST",
+				body: JSON.stringify(data),
+			}),
+		remove: (id: string) =>
+			request<{ ok: boolean }>(`/api/memories/${id}`, { method: "DELETE" }),
+	},
+	automations: {
+		list: () => request<{ automations: AutomationRow[] }>("/api/automations"),
+		create: (data: { name: string; prompt: string; schedule_cron?: string }) =>
+			request<{ automation: AutomationRow }>("/api/automations", {
+				method: "POST",
+				body: JSON.stringify(data),
+			}),
+		update: (id: string, data: Record<string, unknown>) =>
+			request<{ automation: AutomationRow }>(`/api/automations/${id}`, {
+				method: "PATCH",
+				body: JSON.stringify(data),
+			}),
+		remove: (id: string) =>
+			request<{ ok: boolean }>(`/api/automations/${id}`, { method: "DELETE" }),
+	},
+
 	// 管理端
 	admin: {
 		stats: () => request<AdminStats>("/api/admin/stats"),
@@ -786,5 +843,40 @@ export interface WorkspaceFileRow {
 	path: string;
 	size: number;
 	mime_type: string;
+	created_at: string;
+}
+
+export interface NoteRow {
+	id: string;
+	title: string;
+	content: string;
+	created_at: string;
+	updated_at: string;
+}
+
+export interface TaskRow {
+	id: string;
+	title: string;
+	notes: string;
+	status: "todo" | "doing" | "done";
+	priority: number;
+	due_at: string | null;
+	created_at: string;
+}
+
+export interface MemoryRow {
+	id: string;
+	key: string;
+	content: string;
+	updated_at: string;
+}
+
+export interface AutomationRow {
+	id: string;
+	name: string;
+	prompt: string;
+	schedule_cron: string;
+	enabled: number;
+	last_run_at: string | null;
 	created_at: string;
 }

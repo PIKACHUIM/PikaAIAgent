@@ -20,4 +20,5 @@ export default [
 	route("media", "routes/media.tsx"),
 	route("skills", "routes/skills.tsx"),
 	route("workspaces", "routes/workspaces.tsx"),
+	route("workbench", "routes/workbench.tsx"),
 ] satisfies RouteConfig;

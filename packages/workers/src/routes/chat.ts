@@ -139,14 +139,22 @@ chatRoutes.post("/completions", async (c) => {
 	});
 
 	const history = await r.messages.listByConversation(conv.id);
-	const [rules, skills] = await Promise.all([
+	const [rules, skills, memories] = await Promise.all([
 		r.rules.listEnabled(user.id),
 		r.skills.listEnabled(user.id),
+		r.memories.list(user.id),
 	]);
 	const systemParts: string[] = [];
 	if (rules.length > 0) {
 		systemParts.push(
 			`# 用户规则\n${rules.map((x) => `## ${x.name}\n${x.content}`).join("\n\n")}`,
+		);
+	}
+	if (memories.length > 0) {
+		systemParts.push(
+			`# 用户长期记忆\n${memories
+				.map((m) => `- ${m.key}：${m.content}`)
+				.join("\n")}`,
 		);
 	}
 	if (skills.length > 0) {
