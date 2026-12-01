@@ -255,6 +255,25 @@ export interface McpServer {
 	updated_at: string;
 }
 
+export interface Workspace {
+	id: string;
+	user_id: string;
+	name: string;
+	description: string;
+	created_at: string;
+	updated_at: string;
+}
+
+export interface WorkspaceFile {
+	id: string;
+	workspace_id: string;
+	path: string;
+	size: number;
+	mime_type: string;
+	storage_key: string;
+	created_at: string;
+}
+
 export interface Setting {
 	key: string;
 	value: string;
@@ -288,5 +307,7 @@ export interface Database {
 	skills: Skill;
 	rules: Rule;
 	mcp_servers: McpServer;
+	workspaces: Workspace;
+	workspace_files: WorkspaceFile;
 	schema_migrations: SchemaMigration;
 }

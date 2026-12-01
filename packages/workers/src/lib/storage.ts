@@ -14,6 +14,7 @@ export interface StoredObject {
 export interface Storage {
 	put(key: string, body: ArrayBuffer | Uint8Array, contentType: string): Promise<void>;
 	get(key: string): Promise<StoredObject | null>;
+	delete(key: string): Promise<void>;
 	url(key: string): string;
 }
 
@@ -32,6 +33,10 @@ class R2Storage implements Storage {
 			contentType: obj.httpMetadata?.contentType ?? "application/octet-stream",
 			etag: obj.httpEtag,
 		};
+	}
+
+	async delete(key: string) {
+		await this.env.BUCKET.delete(key);
 	}
 
 	url(key: string): string {
@@ -90,6 +95,10 @@ class S3Storage implements Storage {
 			contentType: res.headers.get("content-type") ?? "application/octet-stream",
 			etag: res.headers.get("etag") ?? "",
 		};
+	}
+
+	async delete(key: string) {
+		await this.client.fetch(this.objectUrl(key), { method: "DELETE" });
 	}
 
 	url(key: string): string {

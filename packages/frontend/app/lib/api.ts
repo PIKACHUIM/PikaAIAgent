@@ -376,6 +376,59 @@ export const api = {
 			),
 	},
 
+	// 工作空间
+	workspaces: {
+		list: () => request<{ workspaces: WorkspaceRow[] }>("/api/workspaces"),
+		create: (data: { name: string; description?: string }) =>
+			request<{ workspace: WorkspaceRow }>("/api/workspaces", {
+				method: "POST",
+				body: JSON.stringify(data),
+			}),
+		remove: (id: string) =>
+			request<{ ok: boolean }>(`/api/workspaces/${id}`, { method: "DELETE" }),
+		detail: (id: string) =>
+			request<{ workspace: WorkspaceRow; files: WorkspaceFileRow[] }>(
+				`/api/workspaces/${id}`,
+			),
+		upload: async (id: string, files: File[], path = "") => {
+			const form = new FormData();
+			if (path) form.append("path", path);
+			for (const f of files) form.append("file", f, f.name);
+			return request<{ ok: boolean; count: number }>(`/api/workspaces/${id}/files`, {
+				method: "POST",
+				body: form,
+			});
+		},
+		importZip: async (id: string, file: File, prefix = "") => {
+			const form = new FormData();
+			form.append("file", file, file.name);
+			if (prefix) form.append("prefix", prefix);
+			return request<{ ok: boolean; count: number }>(
+				`/api/workspaces/${id}/import/zip`,
+				{ method: "POST", body: form },
+			);
+		},
+		importGit: (id: string, url: string, branch: string) =>
+			request<{ ok: boolean; count: number; branch: string }>(
+				`/api/workspaces/${id}/import/git`,
+				{ method: "POST", body: JSON.stringify({ url, branch }) },
+			),
+		removeFile: (id: string, path: string) =>
+			request<{ ok: boolean }>(
+				`/api/workspaces/${id}/file?path=${encodeURIComponent(path)}`,
+				{ method: "DELETE" },
+			),
+		download: async (id: string, path: string) => {
+			const { access } = tokenProvider();
+			const res = await httpFetch(
+				`${getApiBase()}/api/workspaces/${id}/file?path=${encodeURIComponent(path)}`,
+				{ headers: access ? { authorization: `Bearer ${access}` } : {} },
+			);
+			if (!res.ok) throw await parseError(res);
+			return res.blob();
+		},
+	},
+
 	// 管理端
 	admin: {
 		stats: () => request<AdminStats>("/api/admin/stats"),
@@ -717,4 +770,21 @@ export interface HubEntry {
 	url: string;
 	author?: string;
 	tags?: string[];
+}
+
+export interface WorkspaceRow {
+	id: string;
+	name: string;
+	description: string;
+	created_at: string;
+	updated_at: string;
+}
+
+export interface WorkspaceFileRow {
+	id: string;
+	workspace_id: string;
+	path: string;
+	size: number;
+	mime_type: string;
+	created_at: string;
 }

@@ -32,6 +32,7 @@
 		"kysely-postgres-js": "^5.1.0",
 		"postgres": "^3.4.5",
 		"zod": "^3.24.2",
-		"aws4fetch": "^1.0.20"
+		"aws4fetch": "^1.0.20",
+		"fflate": "^0.8.2"
 	}
 }

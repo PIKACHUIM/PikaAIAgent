@@ -15,6 +15,7 @@ import { adminRoutes } from "./routes/admin";
 import { gatewayRoutes } from "./routes/gateway";
 import { mediaRoutes } from "./routes/media";
 import { skillsRoutes } from "./routes/skills";
+import { workspaceRoutes } from "./routes/workspaces";
 
 const DEFAULT_ORIGINS = [
 	"http://localhost:5173",
@@ -80,6 +81,7 @@ app.route("/api/chat", chatRoutes);
 app.route("/api/files", fileRoutes);
 app.route("/api/media", mediaRoutes);
 app.route("/api/skills", skillsRoutes);
+app.route("/api/workspaces", workspaceRoutes);
 app.route("/api/admin", adminRoutes);
 app.route("/v1", gatewayRoutes);
 

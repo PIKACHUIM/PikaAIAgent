@@ -22,6 +22,8 @@ import type {
 	RefreshToken,
 	Setting,
 	Skill,
+	Workspace,
+	WorkspaceFile,
 	Subscription,
 	UsageLog,
 	User,
@@ -1164,6 +1166,114 @@ export class Repo {
 
 		delete: async (id: string): Promise<void> => {
 			await this.db.deleteFrom("mcp_servers").where("id", "=", id).execute();
+		},
+	};
+
+	/* ------------------------------ 工作空间 ----------------------------- */
+
+	workspaces = {
+		listByUser: async (userId: string): Promise<Workspace[]> =>
+			this.db
+				.selectFrom("workspaces")
+				.selectAll()
+				.where("user_id", "=", userId)
+				.orderBy("updated_at", "desc")
+				.execute(),
+
+		findById: async (id: string): Promise<Workspace | null> =>
+			(await this.db
+				.selectFrom("workspaces")
+				.selectAll()
+				.where("id", "=", id)
+				.executeTakeFirst()) ?? null,
+
+		create: async (data: {
+			user_id: string;
+			name: string;
+			description?: string;
+		}): Promise<Workspace> => {
+			const ts = now();
+			return this.db
+				.insertInto("workspaces")
+				.values({
+					id: uid("ws"),
+					user_id: data.user_id,
+					name: data.name,
+					description: data.description ?? "",
+					created_at: ts,
+					updated_at: ts,
+				})
+				.returningAll()
+				.executeTakeFirstOrThrow();
+		},
+
+		touch: async (id: string): Promise<void> => {
+			await this.db
+				.updateTable("workspaces")
+				.set({ updated_at: now() })
+				.where("id", "=", id)
+				.execute();
+		},
+
+		delete: async (id: string): Promise<void> => {
+			await this.db.deleteFrom("workspace_files").where("workspace_id", "=", id).execute();
+			await this.db.deleteFrom("workspaces").where("id", "=", id).execute();
+		},
+	};
+
+	workspaceFiles = {
+		list: async (workspaceId: string): Promise<WorkspaceFile[]> =>
+			this.db
+				.selectFrom("workspace_files")
+				.selectAll()
+				.where("workspace_id", "=", workspaceId)
+				.orderBy("path", "asc")
+				.execute(),
+
+		findByPath: async (
+			workspaceId: string,
+			path: string,
+		): Promise<WorkspaceFile | null> =>
+			(await this.db
+				.selectFrom("workspace_files")
+				.selectAll()
+				.where("workspace_id", "=", workspaceId)
+				.where("path", "=", path)
+				.executeTakeFirst()) ?? null,
+
+		upsert: async (data: {
+			workspace_id: string;
+			path: string;
+			size: number;
+			mime_type: string;
+			storage_key: string;
+		}): Promise<WorkspaceFile> => {
+			const existing = await this.workspaceFiles.findByPath(data.workspace_id, data.path);
+			if (existing) {
+				return this.db
+					.updateTable("workspace_files")
+					.set({
+						size: data.size,
+						mime_type: data.mime_type,
+						storage_key: data.storage_key,
+					})
+					.where("id", "=", existing.id)
+					.returningAll()
+					.executeTakeFirstOrThrow();
+			}
+			return this.db
+				.insertInto("workspace_files")
+				.values({ id: uid("wsf"), ...data, created_at: now() })
+				.returningAll()
+				.executeTakeFirstOrThrow();
+		},
+
+		delete: async (workspaceId: string, path: string): Promise<void> => {
+			await this.db
+				.deleteFrom("workspace_files")
+				.where("workspace_id", "=", workspaceId)
+				.where("path", "=", path)
+				.execute();
 		},
 	};
 
