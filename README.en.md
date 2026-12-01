@@ -103,7 +103,9 @@ pnpm test        # vitest: billing, crypto, MD5, zpay signing
 2. Apply remote migrations: `pnpm --filter workers db:migrate:remote`
 3. Set secrets: `cd packages/workers && npx wrangler secret put JWT_SECRET` (repeat for the rest)
 4. Deploy: `pnpm --filter workers deploy`
+5. Smoke test: `bash scripts/smoke-prod.sh https://<your-domain>`
 
+The `database_id` in `packages/workers/wrangler.jsonc` must be the real D1 database ID (the placeholder fails the deploy).
 `/api/*` and `/v1/*` are served by the Worker; everything else falls back to static assets.
 
 ## Packaging
@@ -117,10 +119,10 @@ pnpm tauri ios build      # iOS (requires Xcode and signing)
 
 GitHub Actions:
 
-- `.github/workflows/ci.yml`: typecheck and unit tests
+- `.github/workflows/ci.yml`: typecheck, unit tests and a frontend build
 - `.github/workflows/release.yml`: on `v*` tags, build macOS (arm64/x64), Linux and Windows bundles into a draft release
 - `.github/workflows/android.yml` / `ios.yml`: manual, produce an APK and an unsigned iOS build
-- `.github/workflows/deploy.yml`: manual, injects the D1 ID, builds the frontend, applies remote migrations and deploys the Worker (requires `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `D1_DATABASE_ID`)
+- `.github/workflows/deploy.yml`: manual, verifies the D1 binding, builds the frontend, applies remote migrations, deploys the Worker and runs `scripts/smoke-prod.sh` (requires `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, optional `PROD_URL`)
 
 Mobile artifacts require signing certificates; add them to the Tauri mobile pipeline or build on a signing-capable machine.
 

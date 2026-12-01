@@ -21,12 +21,12 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Point D1 binding at the real database
-        env:
-          D1_DATABASE_ID: ${{ secrets.D1_DATABASE_ID }}
+      - name: Verify D1 binding is configured
         run: |
-          test -n "$D1_DATABASE_ID"
-          sed -i "s/00000000-0000-0000-0000-000000000000/$D1_DATABASE_ID/" packages/workers/wrangler.jsonc
+          if grep -q "00000000-0000-0000-0000-000000000000" packages/workers/wrangler.jsonc; then
+            echo "::error::wrangler.jsonc 仍然使用占位的 database_id，请先写入真实的 D1 数据库 ID"
+            exit 1
+          fi
       - run: pnpm build:frontend
       - name: Apply remote migrations
         working-directory: packages/workers
@@ -40,3 +40,7 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: pnpm deploy
+      - name: Smoke test production
+        env:
+          PROD_URL: ${{ secrets.PROD_URL }}
+        run: bash scripts/smoke-prod.sh "${PROD_URL:-https://pika-ai.52pika.workers.dev}"

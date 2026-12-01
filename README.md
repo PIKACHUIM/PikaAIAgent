@@ -103,7 +103,9 @@ pnpm test        # vitest（计费、加密、MD5、易支付签名）
 2. 应用远端迁移：`pnpm --filter workers db:migrate:remote`
 3. 配置 secrets：`cd packages/workers && npx wrangler secret put JWT_SECRET`（其余变量同理）
 4. 部署：`pnpm --filter workers deploy`
+5. 冒烟：`bash scripts/smoke-prod.sh https://<你的域名>`
 
+`packages/workers/wrangler.jsonc` 中的 `database_id` 需填入真实 D1 数据库 ID（占位值会导致部署失败）。
 `/api/*` 与 `/v1/*` 由 Worker 处理，其余路径回退到静态资源。
 
 ## 客户端打包
@@ -117,10 +119,10 @@ pnpm tauri ios build      # iOS（需 Xcode 与签名）
 
 GitHub Actions：
 
-- `.github/workflows/ci.yml`：类型检查与单元测试
+- `.github/workflows/ci.yml`：类型检查、单元测试与前端构建
 - `.github/workflows/release.yml`：打 `v*` 标签后构建 macOS（arm64/x64）、Linux、Windows 安装包并创建草稿 Release
 - `.github/workflows/android.yml` / `ios.yml`：手动触发，产出 APK 与未签名 iOS 构建
-- `.github/workflows/deploy.yml`：手动触发，写入 D1 ID、构建前端、执行远端迁移并部署 Worker（需配置 `CLOUDFLARE_API_TOKEN`、`CLOUDFLARE_ACCOUNT_ID`、`D1_DATABASE_ID`）
+- `.github/workflows/deploy.yml`：手动触发，校验 D1 绑定、构建前端、执行远端迁移、部署 Worker 并跑 `scripts/smoke-prod.sh`（需配置 `CLOUDFLARE_API_TOKEN`、`CLOUDFLARE_ACCOUNT_ID`，可选 `PROD_URL`）
 
 移动端安装包需在具备签名证书的环境构建，或使用 Tauri 官方移动端流水线补充签名配置。
 

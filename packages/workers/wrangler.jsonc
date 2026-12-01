@@ -28,7 +28,7 @@
 		{
 			"binding": "DB",
 			"database_name": "pika-ai",
-			"database_id": "00000000-0000-0000-0000-000000000000",
+			"database_id": "a6f21f96-e1a1-442e-8d01-c60612a4a1aa",
 			"migrations_dir": "migrations"
 		}
 	],

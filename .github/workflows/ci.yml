@@ -22,3 +22,5 @@ jobs:
         run: pnpm typecheck
       - name: Unit tests
         run: pnpm test
+      - name: Build frontend
+        run: pnpm build:frontend

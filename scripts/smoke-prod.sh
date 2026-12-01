@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# 生产环境冒烟检查（只读，不写入数据）
+# 用法：bash scripts/smoke-prod.sh [https://your-worker.example.com]
+set -euo pipefail
+
+BASE="${1:-${PROD_URL:-https://pika-ai.52pika.workers.dev}}"
+BASE="${BASE%/}"
+
+pass=0
+fail=0
+body=""
+
+check() {
+	local name="$1" expected="$2" url="$3"
+	local resp code
+	resp=$(curl -s -w $'\n%{http_code}' --max-time 30 "$url" || true)
+	code="${resp##*$'\n'}"
+	body="${resp%$'\n'*}"
+	if [ "$code" = "$expected" ]; then
+		echo "PASS $name ($code)"
+		pass=$((pass + 1))
+	else
+		echo "FAIL $name expected $expected got $code <- $url"
+		printf '%s\n' "$body" | head -c 300
+		echo
+		fail=$((fail + 1))
+	fi
+}
+
+echo "Smoke testing $BASE"
+
+check "health" 200 "$BASE/api/health"
+if printf '%s' "$body" | grep -q '"ok":true'; then
+	echo "PASS health payload"
+	pass=$((pass + 1))
+else
+	echo "FAIL health payload: $body"
+	fail=$((fail + 1))
+fi
+
+check "unauthenticated gateway rejects" 401 "$BASE/v1/models"
+check "spa root" 200 "$BASE/"
+if printf '%s' "$body" | grep -qi "Pika AI"; then
+	echo "PASS spa shell"
+	pass=$((pass + 1))
+else
+	echo "FAIL spa shell does not mention Pika AI"
+	fail=$((fail + 1))
+fi
+
+check "spa deep link" 200 "$BASE/workbench"
+check "admin guard" 401 "$BASE/api/admin/stats"
+
+echo "passed=$pass failed=$fail"
+[ "$fail" -eq 0 ]
