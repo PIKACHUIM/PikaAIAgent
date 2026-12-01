@@ -157,6 +157,8 @@ GitHub Actions:
 
 Android APKs are installable out of the box via the debug-key fallback; iOS builds still require a macOS runner with Xcode and signing certificates.
 
+Archive local artifacts in the repo-root `dist/` folder (gitignored), e.g. `pika-ai-windows-<ver>-setup.exe`, `pika-ai-windows-<ver>-portable.exe`, `pika-ai-android-<ver>.apk`. iOS output cannot be cross-compiled from Windows.
+
 ## API map
 
 | Prefix | Purpose |

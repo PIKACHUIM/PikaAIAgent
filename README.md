@@ -168,7 +168,7 @@ GitHub Actions：
 - `.github/workflows/android.yml` / `ios.yml`：手动触发，产出 APK 与未签名 iOS 构建
 - `.github/workflows/deploy.yml`：手动触发，校验 D1 绑定、构建前端、执行远端迁移、部署 Worker 并跑 `scripts/smoke-prod.sh`（需配置 `CLOUDFLARE_API_TOKEN`、`CLOUDFLARE_ACCOUNT_ID`，可选 `PROD_URL`）
 
-移动端安装包需在具备签名证书的环境构建，或使用 Tauri 官方移动端流水线补充签名配置。
+本地构建产物建议统一归档到仓库根目录 `dist/`（已被 gitignore），例如 `pika-ai-windows-<ver>-setup.exe`、`pika-ai-windows-<ver>-portable.exe`、`pika-ai-android-<ver>.apk`。iOS 产物需要 macOS runner 与 Xcode，本地无法交叉编译。
 
 ## 主要 API
 
