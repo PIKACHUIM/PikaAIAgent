@@ -1,0 +1,93 @@
+name: CI Artifacts
+
+# 临时工作流：在 macOS runner 上构建 macOS（arm64/x64）与 iOS（未签名）产物，
+# 并把产物提交到 ci-artifacts/* 分支，方便无 GitHub API 凭据的本地环境取回。
+
+on:
+  push:
+    tags: ["ci-artifacts-*"]
+
+permissions:
+  contents: write
+
+jobs:
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: packages/frontend/src-tauri -> target
+      - run: pnpm install --frozen-lockfile
+      - name: Build macOS arm64
+        working-directory: packages/frontend
+        run: pnpm tauri build --target aarch64-apple-darwin --bundles dmg
+      - name: Build macOS x64
+        working-directory: packages/frontend
+        run: pnpm tauri build --target x86_64-apple-darwin --bundles dmg
+      - name: Collect and push artifacts
+        run: |
+          set -euo pipefail
+          mkdir -p ci-artifacts/macos
+          cp packages/frontend/src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg ci-artifacts/macos/ 2>/dev/null || true
+          cp packages/frontend/src-tauri/target/x86_64-apple-darwin/release/bundle/dmg/*.dmg ci-artifacts/macos/ 2>/dev/null || true
+          ls -la ci-artifacts/macos
+          git config user.name "pika-ci"
+          git config user.email "ci@pika.ai"
+          git checkout -B ci-artifacts/macos
+          git add -f ci-artifacts
+          git commit -m "ci: macOS dmg artifacts" || echo "nothing to commit"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" HEAD:ci-artifacts/macos
+
+  ios:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios,aarch64-apple-ios-sim,x86_64-apple-ios
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: packages/frontend/src-tauri -> target
+      - run: pnpm install --frozen-lockfile
+      - name: Init iOS project
+        working-directory: packages/frontend
+        run: pnpm tauri ios init --ci
+      - name: Build unsigned iOS app
+        working-directory: packages/frontend
+        run: pnpm tauri ios build --no-sign
+      - name: Collect and push artifacts
+        run: |
+          set -euo pipefail
+          mkdir -p ci-artifacts/ios
+          find packages/frontend/src-tauri/gen/apple/build -maxdepth 3 -name "*.app" -type d -print
+          for app in $(find packages/frontend/src-tauri/gen/apple/build -maxdepth 3 -name "*.app" -type d); do
+            name=$(basename "$app" | tr ' ' '-')
+            ditto -c -k --sequesterRsrc --keepParent "$app" "ci-artifacts/ios/${name}.zip"
+          done
+          ls -la ci-artifacts/ios
+          git config user.name "pika-ci"
+          git config user.email "ci@pika.ai"
+          git checkout -B ci-artifacts/ios
+          git add -f ci-artifacts
+          git commit -m "ci: iOS unsigned app artifacts" || echo "nothing to commit"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" HEAD:ci-artifacts/ios
