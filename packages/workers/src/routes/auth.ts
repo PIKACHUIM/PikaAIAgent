@@ -25,7 +25,8 @@ function requireString(value: unknown, label: string): string {
 authRoutes.post("/send-code", async (c) => {
 	const body = (await c.req.json()) as { email?: string; type?: string };
 	const email = requireString(body.email, "邮箱").toLowerCase();
-	const type = body.type === "signin" ? "signin" : "signup";
+	const type =
+		body.type === "signin" ? "signin" : body.type === "reset" ? "reset" : "signup";
 	if (!EMAIL_RE.test(email)) throw badRequest("邮箱格式不正确");
 
 	const code = randomCode(6);
@@ -122,6 +123,29 @@ authRoutes.post("/signin-code", async (c) => {
 	if (user.status !== "active") throw unauthorized("账号已被停用");
 	await r.verificationCodes.markUsed(record.id);
 	return c.json(await issueTokens(c.env, user, c.req.header("user-agent")));
+});
+
+authRoutes.post("/reset-password", async (c) => {
+	const body = (await c.req.json()) as {
+		email?: string;
+		code?: string;
+		password?: string;
+	};
+	const email = requireString(body.email, "邮箱").toLowerCase();
+	const code = requireString(body.code, "验证码");
+	const password = requireString(body.password, "密码");
+	if (password.length < 8) throw badRequest("密码至少 8 位");
+
+	const r = repo(c.env);
+	const record = await r.verificationCodes.findValid(email, code, "reset");
+	if (!record) throw badRequest("验证码无效或已过期");
+	const user = await r.users.findByEmail(email);
+	if (!user) throw badRequest("账号不存在");
+
+	await r.verificationCodes.markUsed(record.id);
+	await r.users.update(user.id, { password: hashPassword(password) });
+	await r.refreshTokens.deleteByUser(user.id);
+	return c.json({ ok: true });
 });
 
 authRoutes.post("/refresh", async (c) => {

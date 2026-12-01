@@ -364,7 +364,7 @@ export class Repo {
 	verificationCodes = {
 		create: async (data: {
 			code: string;
-			type: "signup" | "signin";
+			type: "signup" | "signin" | "reset";
 			email: string;
 			expires_at: string;
 		}): Promise<VerificationCode> => {
@@ -379,7 +379,7 @@ export class Repo {
 		findValid: async (
 			email: string,
 			code: string,
-			type: "signup" | "signin",
+			type: "signup" | "signin" | "reset",
 		): Promise<VerificationCode | null> =>
 			(await this.db
 				.selectFrom("verification_codes")

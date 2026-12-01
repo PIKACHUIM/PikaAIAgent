@@ -154,8 +154,13 @@ export const api = {
 			"/api/auth/signup",
 			{ method: "POST", body: JSON.stringify(data) },
 		),
-	sendCode: (data: { email: string; type: "signup" | "signin" }) =>
+	sendCode: (data: { email: string; type: "signup" | "signin" | "reset" }) =>
 		request<{ ok: boolean; expires_in: number }>("/api/auth/send-code", {
+			method: "POST",
+			body: JSON.stringify(data),
+		}),
+	resetPassword: (data: { email: string; code: string; password: string }) =>
+		request<{ ok: boolean }>("/api/auth/reset-password", {
 			method: "POST",
 			body: JSON.stringify(data),
 		}),

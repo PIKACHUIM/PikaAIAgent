@@ -66,7 +66,7 @@ export interface RefreshToken {
 export interface VerificationCode {
 	id: string;
 	code: string;
-	type: "signup" | "signin";
+	type: "signup" | "signin" | "reset";
 	email: string;
 	expires_at: string;
 	used_at: string | null;

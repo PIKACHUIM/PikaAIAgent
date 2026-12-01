@@ -1,6 +1,4 @@
-import { z } from "zod";
-import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
+import { useState } from "react";
 import {
 	Stack,
 	HStack,
@@ -12,48 +10,42 @@ import {
 	Link as ChakraLink,
 	Text,
 } from "@chakra-ui/react";
-import { Link } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { useMutation } from "@tanstack/react-query";
+import { api } from "~/client";
 import { toaster } from "~/components/ui/toaster";
 import bgImg from "~/assets/reset-password-bg.png";
 
 export default function ResetPassword() {
-	const schema = z.object({
-		email: z.string().email({ message: "请输入有效的邮箱地址" }),
-	});
+	const navigate = useNavigate();
+	const [step, setStep] = useState<"email" | "code">("email");
+	const [email, setEmail] = useState("");
+	const [code, setCode] = useState("");
+	const [password, setPassword] = useState("");
 
-	const {
-		register,
-		handleSubmit,
-		formState: { errors },
-	} = useForm<z.infer<typeof schema>>({
-		resolver: zodResolver(schema),
-		defaultValues: {
-			email: "",
-		},
-	});
-
-	const onSubmit = (data: z.infer<typeof schema>) => {
-		mutation.mutate(data);
-	};
-
-	const mutation = useMutation({
-		mutationFn: async (data: z.infer<typeof schema>) => {
-			// TODO: 实现重置密码的API调用
-			await new Promise((resolve) => setTimeout(resolve, 1000));
-			return data;
-		},
+	const sendCode = useMutation({
+		mutationFn: () => api.sendCode({ email: email.trim(), type: "reset" }),
 		onSuccess: () => {
+			setStep("code");
 			toaster.success({
-				title: "重置密码邮件已发送",
-				description: "请检查您的邮箱，按照邮件中的指引重置密码",
+				title: "验证码已发送",
+				description: "请检查邮箱并在 10 分钟内完成重置",
 			});
 		},
-		onError: (error) => {
-			toaster.error({
-				title: "发送失败",
-				description: error.message,
-			});
+		onError: (error: Error) => {
+			toaster.error({ title: "发送失败", description: error.message });
+		},
+	});
+
+	const reset = useMutation({
+		mutationFn: () =>
+			api.resetPassword({ email: email.trim(), code: code.trim(), password }),
+		onSuccess: () => {
+			toaster.success({ title: "密码已重置", description: "请使用新密码登录" });
+			navigate("/signin");
+		},
+		onError: (error: Error) => {
+			toaster.error({ title: "重置失败", description: error.message });
 		},
 	});
 
@@ -68,34 +60,74 @@ export default function ResetPassword() {
 				justify="center"
 				align="center"
 			>
-				<Stack gap="4" p={2} asChild align="flex-start" maxW="md" mx="auto">
-					<form
-						method="post"
-						onSubmit={handleSubmit(onSubmit)}
-						style={{
-							width: "100%",
-						}}
-					>
-						<Heading size="2xl">重置密码</Heading>
-						<Text color="fg.muted">
-							请输入您的注册邮箱，我们将向您发送重置密码的链接。
-						</Text>
-						<Field.Root invalid={!!errors.email}>
-							<Field.Label>邮箱</Field.Label>
-							<Input {...register("email")} type="email" />
-							<Field.ErrorText>{errors.email?.message}</Field.ErrorText>
-						</Field.Root>
-						<Button type="submit" w="full" loading={mutation.isPending}>
-							发送重置链接
-						</Button>
-						<HStack fontSize="sm" fontWeight="medium" justify="center" w="full">
-							<ChakraLink asChild>
-								<Link to="/signin" viewTransition>
-									返回登录
-								</Link>
-							</ChakraLink>
-						</HStack>
-					</form>
+				<Stack gap="4" p={2} align="flex-start" maxW="md" mx="auto" w="full">
+					<Heading size="2xl">重置密码</Heading>
+					{step === "email" ? (
+						<>
+							<Text color="fg.muted">
+								输入注册邮箱，我们会发送 6 位验证码。
+							</Text>
+							<Field.Root>
+								<Field.Label>邮箱</Field.Label>
+								<Input
+									type="email"
+									value={email}
+									onChange={(e) => setEmail(e.target.value)}
+								/>
+							</Field.Root>
+							<Button
+								w="full"
+								loading={sendCode.isPending}
+								disabled={!email.trim()}
+								onClick={() => sendCode.mutate()}
+							>
+								发送验证码
+							</Button>
+						</>
+					) : (
+						<>
+							<Text color="fg.muted">验证码已发送至 {email}</Text>
+							<Field.Root>
+								<Field.Label>验证码</Field.Label>
+								<Input
+									value={code}
+									onChange={(e) => setCode(e.target.value)}
+									maxLength={6}
+								/>
+							</Field.Root>
+							<Field.Root>
+								<Field.Label>新密码</Field.Label>
+								<Input
+									type="password"
+									value={password}
+									onChange={(e) => setPassword(e.target.value)}
+								/>
+								<Field.HelperText>至少 8 位</Field.HelperText>
+							</Field.Root>
+							<Button
+								w="full"
+								loading={reset.isPending}
+								disabled={!code.trim() || password.length < 8}
+								onClick={() => reset.mutate()}
+							>
+								重置密码
+							</Button>
+							<Button
+								w="full"
+								variant="ghost"
+								onClick={() => setStep("email")}
+							>
+								重新输入邮箱
+							</Button>
+						</>
+					)}
+					<HStack fontSize="sm" fontWeight="medium" justify="center" w="full">
+						<ChakraLink asChild>
+							<Link to="/signin" viewTransition>
+								返回登录
+							</Link>
+						</ChakraLink>
+					</HStack>
 				</Stack>
 			</VStack>
 			<Stack

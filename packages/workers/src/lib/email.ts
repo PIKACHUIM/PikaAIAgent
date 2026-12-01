@@ -48,12 +48,12 @@ export async function sendVerificationCode(
 	env: AppEnv,
 	email: string,
 	code: string,
-	type: "signup" | "signin",
+	type: "signup" | "signin" | "reset",
 ): Promise<void> {
 	const appName = env.APP_NAME ?? "Pika AI";
 	await sendMail(env, {
 		to: email,
 		subject: `${appName} ${type === "signup" ? "注册验证码" : "登录验证码"}`,
-		html: codeTemplate(type === "signup" ? "欢迎注册" : "登录验证", code, appName),
+		html: codeTemplate(type === "signup" ? "欢迎注册" : type === "reset" ? "重置密码" : "登录验证", code, appName),
 	});
 }
