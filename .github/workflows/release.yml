@@ -50,10 +50,12 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Build bundles
         working-directory: packages/frontend
+        shell: bash
         run: |
           set -o pipefail
           pnpm tauri build ${{ matrix.target != '' && format('--target {0}', matrix.target) || '' }} 2>&1 | tee "$GITHUB_WORKSPACE/release-build.log"
       - name: Collect bundles
+        shell: bash
         run: |
           set -euo pipefail
           mkdir -p release-artifacts
@@ -63,6 +65,7 @@ jobs:
           ls -la release-artifacts
       - name: Publish build log and bundles to a branch
         if: always()
+        shell: bash
         run: |
           set -euo pipefail
           mkdir -p ci-artifacts/release-logs
@@ -81,6 +84,7 @@ jobs:
           if-no-files-found: warn
       - name: Upload to draft release
         if: startsWith(github.ref, 'refs/tags/') && success()
+        shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
