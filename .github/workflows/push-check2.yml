@@ -1,0 +1,31 @@
+name: Push Check 2
+
+# 临时工作流：验证「前一步失败后，if: always() 的推送步骤仍能成功」。
+# 验证通过后删除。
+
+on:
+  push:
+    tags: ["push-check2-*"]
+
+permissions:
+  contents: write
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fail on purpose
+        run: exit 1
+      - name: Push after failure
+        if: always()
+        run: |
+          set -euo pipefail
+          mkdir -p ci-artifacts/probe
+          echo ok > ci-artifacts/probe/after-failure.txt
+          git config user.name "pika-ci"
+          git config user.email "ci@pika.ai"
+          git checkout -B ci-logs/push-check2
+          git add -f ci-artifacts
+          git commit -m "probe after failure"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" HEAD:ci-logs/push-check2
