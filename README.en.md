@@ -152,8 +152,8 @@ GitHub Actions:
 
 - `.github/workflows/ci.yml`: typecheck, unit tests and a frontend build
 - `.github/workflows/release.yml`: on `v*` tags, build macOS (arm64/x64), Linux and Windows bundles into a draft release
-- `.github/workflows/android.yml` / `ios.yml`: manual, produce an APK and an unsigned iOS build
-- `.github/workflows/deploy.yml`: manual, verifies the D1 binding, builds the frontend, applies remote migrations, deploys the Worker and runs `scripts/smoke-prod.sh` (requires `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, optional `PROD_URL`)
+- `.github/workflows/android.yml` / `ios.yml`: manual; the Android job installs SDK 34, build-tools 34.0.0 and NDK 27 itself and produces an APK, the iOS job produces an unsigned simulator `.app` (device installs still need Apple signing)
+- `.github/workflows/deploy.yml`: manual, verifies the D1 binding, builds the frontend, applies remote migrations, deploys the Worker and runs `scripts/smoke-prod.sh` (requires `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, optional `PROD_URL`; missing credentials fail fast in the "Check Cloudflare credentials" step)
 
 Android APKs are installable out of the box via the debug-key fallback; iOS builds still require a macOS runner with Xcode and signing certificates.
 
