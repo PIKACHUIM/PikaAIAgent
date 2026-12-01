@@ -44,12 +44,29 @@ jobs:
         run: |
           set -o pipefail
           pnpm tauri ios init --ci 2>&1 | tee -a "$GITHUB_WORKSPACE/ios-build.log"
+      - name: Pin simulator arch to arm64
+        working-directory: packages/frontend
+        run: |
+          set -euo pipefail
+          PBX=src-tauri/gen/apple/app.xcodeproj/project.pbxproj
+          python3 - "$PBX" <<'PY' 2>&1 | tee -a "$GITHUB_WORKSPACE/ios-build.log"
+          import re
+          import sys
+
+          path = sys.argv[1]
+          text = open(path, encoding="utf-8").read()
+          for key in ("ARCHS", "VALID_ARCHS"):
+              text, count = re.subn(
+                  rf"(?m)^(\s*){key} = \(\s*arm64,\s*x86_64,?\s*\);",
+                  rf"\g<1>{key} = (arm64);",
+                  text,
+              )
+              print(f"{key}: {count} replacement(s)")
+          open(path, "w", encoding="utf-8").write(text)
+          PY
+          grep -n "ARCHS" "$PBX" | tee -a "$GITHUB_WORKSPACE/ios-build.log" || true
       - name: Build unsigned iOS simulator app
         working-directory: packages/frontend
-        env:
-          # Intel runner 上 Xcode 默认 ARCHS 为 "arm64 x86_64"，会让 xcode-script 一次传两个架构；
-          # 固定成单一 arm64 架构，才能生成 Externals/arm64/release/libapp.a。
-          ARCHS: arm64
         run: |
           set -o pipefail
           pnpm tauri ios build --target aarch64-sim --ci 2>&1 | tee -a "$GITHUB_WORKSPACE/ios-build.log"
@@ -67,11 +84,13 @@ jobs:
           {
             echo "== Externals =="
             find packages/frontend/src-tauri/gen/apple/Externals -maxdepth 4 2>/dev/null || true
-            echo "== apps =="
+            echo "== apps under gen/apple =="
             find packages/frontend/src-tauri/gen/apple -name "*.app" -type d -prune -print 2>/dev/null || true
+            echo "== apps under target =="
+            find packages/frontend/src-tauri/target -name "*.app" -type d -prune -print 2>/dev/null || true
           } > ci-artifacts/logs/ios-layout.txt
-          find packages/frontend/src-tauri/gen/apple -name "*.app" -type d -prune -print > apps.txt 2>/dev/null || true
-          cat apps.txt
+          cat ci-artifacts/logs/ios-layout.txt
+          find packages/frontend/src-tauri/gen/apple packages/frontend/src-tauri/target -name "*.app" -type d -prune -print 2>/dev/null > apps.txt || true
           if [ -s apps.txt ]; then
             while IFS= read -r app; do
               name=$(basename "$app" | tr ' ' '-')

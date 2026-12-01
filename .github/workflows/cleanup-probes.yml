@@ -21,7 +21,7 @@ jobs:
           set +e
           for r in $(gh release list --limit 100 --json tagName --jq '.[].tagName'); do
             case "$r" in
-              probe-*|v0.1.0)
+              probe-*)
                 echo "delete release $r"
                 gh release delete "$r" --yes --cleanup-tag
                 ;;
@@ -32,7 +32,7 @@ jobs:
           set +e
           for t in $(gh api "repos/$GITHUB_REPOSITORY/git/refs/tags?per_page=100" --jq '.[].ref' | sed 's#refs/tags/##'); do
             case "$t" in
-              run-android-*|run-ios-*|run-deploy-*|ci-artifacts-*|debug-release-*|probe-release-*|push-check*|ios-artifact-*|macos-artifact-*|cleanup-*|v0.1.0)
+              run-android-*|run-ios-*|run-deploy-*|ci-artifacts-*|debug-release-*|probe-release-*|push-check*|ios-artifact-*|ios-matrix-*|macos-artifact-*|macos-probe-*|inspect-release-*|cleanup-*)
                 echo "delete tag $t"
                 gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/tags/$t"
                 ;;
