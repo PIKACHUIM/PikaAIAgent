@@ -7,6 +7,7 @@ import {
 	HStack,
 	Heading,
 	Input,
+	Spacer,
 	Spinner,
 	Text,
 	VStack,
@@ -297,6 +298,12 @@ export default function Settings() {
 					>
 						兑换
 					</Button>
+					<Spacer />
+					<Link to="/recharge">
+						<Button size="sm" variant="outline">
+							充值 / 购买套餐
+						</Button>
+					</Link>
 				</HStack>
 			</Box>
 

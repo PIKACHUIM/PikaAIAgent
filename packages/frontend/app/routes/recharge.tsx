@@ -254,7 +254,7 @@ function OrderList() {
 							{o.provider} · {o.created_at.slice(0, 19).replace("T", " ")}
 						</Text>
 					</HStack>
-					{o.pay_url && (
+					{o.pay_url && o.status === "pending" && (
 						<Button
 							size="xs"
 							variant="outline"
