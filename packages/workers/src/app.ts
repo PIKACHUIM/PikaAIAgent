@@ -2,6 +2,8 @@
  * Hono 应用入口：路由挂载、CORS、错误处理
  */
 
+import { sql } from "kysely";
+import { getDb } from "./db";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { logger } from "hono/logger";
@@ -68,14 +70,26 @@ app.use(
 	}),
 );
 
-app.get("/api/health", (c) =>
-	c.json({
-		ok: true,
-		app: c.env.APP_NAME ?? "Pika AI",
-		storage: (c.env.STORAGE_DRIVER ?? "d1"),
-		time: new Date().toISOString(),
-	}),
-);
+app.get("/api/health", async (c) => {
+	let db = "ok";
+	try {
+		await sql`select 1`.execute(getDb(c.env));
+	} catch (err) {
+		console.error("[Health] 数据库探测失败", err);
+		db = "error";
+	}
+	const ok = db === "ok";
+	return c.json(
+		{
+			ok,
+			app: c.env.APP_NAME ?? "Pika AI",
+			storage: (c.env.STORAGE_DRIVER ?? "d1"),
+			db,
+			time: new Date().toISOString(),
+		},
+		ok ? 200 : 503,
+	);
+});
 
 app.get("/api/config", (c) =>
 	c.json({

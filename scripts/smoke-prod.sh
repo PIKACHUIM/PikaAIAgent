@@ -30,8 +30,8 @@ check() {
 echo "Smoke testing $BASE"
 
 check "health" 200 "$BASE/api/health"
-if printf '%s' "$body" | grep -q '"ok":true'; then
-	echo "PASS health payload"
+if printf '%s' "$body" | grep -q '"ok":true' && printf '%s' "$body" | grep -q '"db":"ok"'; then
+	echo "PASS health payload (db reachable)"
 	pass=$((pass + 1))
 else
 	echo "FAIL health payload: $body"
