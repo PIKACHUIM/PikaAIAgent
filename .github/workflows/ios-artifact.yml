@@ -69,7 +69,7 @@ jobs:
         working-directory: packages/frontend
         run: |
           set -o pipefail
-          pnpm tauri ios build --target x86_64-sim --ci 2>&1 | tee -a "$GITHUB_WORKSPACE/ios-build.log"
+          pnpm tauri ios build --target x86_64 --ci 2>&1 | tee -a "$GITHUB_WORKSPACE/ios-build.log"
       - name: Collect and push artifacts
         if: always()
         run: |
