@@ -139,7 +139,29 @@ chatRoutes.post("/completions", async (c) => {
 	});
 
 	const history = await r.messages.listByConversation(conv.id);
-	const upstreamMessages = history.map((m) => ({ role: m.role, content: m.message }));
+	const [rules, skills] = await Promise.all([
+		r.rules.listEnabled(user.id),
+		r.skills.listEnabled(user.id),
+	]);
+	const systemParts: string[] = [];
+	if (rules.length > 0) {
+		systemParts.push(
+			`# 用户规则\n${rules.map((x) => `## ${x.name}\n${x.content}`).join("\n\n")}`,
+		);
+	}
+	if (skills.length > 0) {
+		systemParts.push(
+			`# 可用技能（需要时按描述调用其步骤，不要凭空声称已执行）\n${skills
+				.map((x) => `- ${x.name}：${x.description || x.content.slice(0, 120)}`)
+				.join("\n")}`,
+		);
+	}
+	const upstreamMessages = [
+		...(systemParts.length > 0
+			? [{ role: "system", content: systemParts.join("\n\n") }]
+			: []),
+		...history.map((m) => ({ role: m.role, content: m.message })),
+	];
 
 	const start = Date.now();
 	const upstreamRes = await callUpstream({

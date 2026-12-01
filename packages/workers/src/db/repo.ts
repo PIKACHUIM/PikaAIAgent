@@ -12,13 +12,16 @@ import type {
 	Group,
 	LedgerEntry,
 	Message,
+	McpServer,
 	MediaJob,
 	Model,
 	Plan,
 	QrCodeLogin,
 	RedeemCode,
+	Rule,
 	RefreshToken,
 	Setting,
+	Skill,
 	Subscription,
 	UsageLog,
 	User,
@@ -983,6 +986,185 @@ export class Repo {
 				.where("id", "=", id)
 				.returningAll()
 				.executeTakeFirstOrThrow(),
+	};
+
+	/* ------------------------- Skills / Rules / MCP ----------------------- */
+
+	skills = {
+		list: async (ownerId: string): Promise<Skill[]> =>
+			this.db
+				.selectFrom("skills")
+				.selectAll()
+				.where((eb) => eb.or([eb("owner_id", "=", ownerId), eb("owner_id", "is", null)]))
+				.orderBy("created_at", "desc")
+				.execute(),
+
+		listEnabled: async (ownerId: string): Promise<Skill[]> =>
+			this.db
+				.selectFrom("skills")
+				.selectAll()
+				.where("enabled", "=", 1)
+				.where((eb) => eb.or([eb("owner_id", "=", ownerId), eb("owner_id", "is", null)]))
+				.execute(),
+
+		findById: async (id: string): Promise<Skill | null> =>
+			(await this.db.selectFrom("skills").selectAll().where("id", "=", id).executeTakeFirst()) ??
+			null,
+
+		create: async (data: {
+			owner_id: string | null;
+			name: string;
+			description?: string;
+			content: string;
+			source?: string;
+			enabled?: boolean;
+		}): Promise<Skill> => {
+			const ts = now();
+			return this.db
+				.insertInto("skills")
+				.values({
+					id: uid("skill"),
+					owner_id: data.owner_id,
+					name: data.name,
+					description: data.description ?? "",
+					content: data.content,
+					source: data.source ?? "manual",
+					enabled: data.enabled === false ? 0 : 1,
+					created_at: ts,
+					updated_at: ts,
+				})
+				.returningAll()
+				.executeTakeFirstOrThrow();
+		},
+
+		update: async (id: string, data: Partial<Skill>): Promise<Skill> =>
+			this.db
+				.updateTable("skills")
+				.set({ ...data, updated_at: now() })
+				.where("id", "=", id)
+				.returningAll()
+				.executeTakeFirstOrThrow(),
+
+		delete: async (id: string): Promise<void> => {
+			await this.db.deleteFrom("skills").where("id", "=", id).execute();
+		},
+	};
+
+	rules = {
+		list: async (ownerId: string): Promise<Rule[]> =>
+			this.db
+				.selectFrom("rules")
+				.selectAll()
+				.where((eb) => eb.or([eb("owner_id", "=", ownerId), eb("owner_id", "is", null)]))
+				.orderBy("created_at", "desc")
+				.execute(),
+
+		listEnabled: async (ownerId: string): Promise<Rule[]> =>
+			this.db
+				.selectFrom("rules")
+				.selectAll()
+				.where("enabled", "=", 1)
+				.where((eb) => eb.or([eb("owner_id", "=", ownerId), eb("owner_id", "is", null)]))
+				.execute(),
+
+		create: async (data: {
+			owner_id: string | null;
+			name: string;
+			content: string;
+			enabled?: boolean;
+		}): Promise<Rule> => {
+			const ts = now();
+			return this.db
+				.insertInto("rules")
+				.values({
+					id: uid("rule"),
+					owner_id: data.owner_id,
+					name: data.name,
+					content: data.content,
+					enabled: data.enabled === false ? 0 : 1,
+					created_at: ts,
+					updated_at: ts,
+				})
+				.returningAll()
+				.executeTakeFirstOrThrow();
+		},
+
+		update: async (id: string, data: Partial<Rule>): Promise<Rule> =>
+			this.db
+				.updateTable("rules")
+				.set({ ...data, updated_at: now() })
+				.where("id", "=", id)
+				.returningAll()
+				.executeTakeFirstOrThrow(),
+
+		delete: async (id: string): Promise<void> => {
+			await this.db.deleteFrom("rules").where("id", "=", id).execute();
+		},
+	};
+
+	mcpServers = {
+		list: async (ownerId: string): Promise<McpServer[]> =>
+			this.db
+				.selectFrom("mcp_servers")
+				.selectAll()
+				.where((eb) => eb.or([eb("owner_id", "=", ownerId), eb("owner_id", "is", null)]))
+				.orderBy("created_at", "desc")
+				.execute(),
+
+		listEnabled: async (ownerId: string): Promise<McpServer[]> =>
+			this.db
+				.selectFrom("mcp_servers")
+				.selectAll()
+				.where("enabled", "=", 1)
+				.where((eb) => eb.or([eb("owner_id", "=", ownerId), eb("owner_id", "is", null)]))
+				.execute(),
+
+		findById: async (id: string): Promise<McpServer | null> =>
+			(await this.db
+				.selectFrom("mcp_servers")
+				.selectAll()
+				.where("id", "=", id)
+				.executeTakeFirst()) ?? null,
+
+		create: async (data: {
+			owner_id: string | null;
+			name: string;
+			url: string;
+			transport?: string;
+			headers?: string | null;
+			enabled?: boolean;
+		}): Promise<McpServer> => {
+			const ts = now();
+			return this.db
+				.insertInto("mcp_servers")
+				.values({
+					id: uid("mcp"),
+					owner_id: data.owner_id,
+					name: data.name,
+					url: data.url,
+					transport: data.transport ?? "streamable-http",
+					headers: data.headers ?? null,
+					enabled: data.enabled === false ? 0 : 1,
+					last_status: null,
+					last_checked_at: null,
+					created_at: ts,
+					updated_at: ts,
+				})
+				.returningAll()
+				.executeTakeFirstOrThrow();
+		},
+
+		update: async (id: string, data: Partial<McpServer>): Promise<McpServer> =>
+			this.db
+				.updateTable("mcp_servers")
+				.set({ ...data, updated_at: now() })
+				.where("id", "=", id)
+				.returningAll()
+				.executeTakeFirstOrThrow(),
+
+		delete: async (id: string): Promise<void> => {
+			await this.db.deleteFrom("mcp_servers").where("id", "=", id).execute();
+		},
 	};
 
 	/* ------------------------------ 系统设置 ----------------------------- */

@@ -309,6 +309,73 @@ export const api = {
 			request<{ items: MediaFileRow[] }>(`/api/media/library?limit=${limit}`),
 	},
 
+	// 技能 / 规则 / MCP
+	skills: {
+		list: () => request<{ skills: SkillRow[] }>("/api/skills"),
+		create: (data: { name: string; description?: string; content: string; global?: boolean }) =>
+			request<{ skill: SkillRow }>("/api/skills", {
+				method: "POST",
+				body: JSON.stringify(data),
+			}),
+		update: (id: string, data: Record<string, unknown>) =>
+			request<{ skill: SkillRow }>(`/api/skills/${id}`, {
+				method: "PATCH",
+				body: JSON.stringify(data),
+			}),
+		remove: (id: string) =>
+			request<{ ok: boolean }>(`/api/skills/${id}`, { method: "DELETE" }),
+		hub: (q = "") =>
+			request<{ entries: HubEntry[]; configured: boolean; error?: string }>(
+				`/api/skills/hub?q=${encodeURIComponent(q)}`,
+			),
+		install: (data: { id?: string; url?: string; name?: string }) =>
+			request<{ skill: SkillRow }>("/api/skills/hub/install", {
+				method: "POST",
+				body: JSON.stringify(data),
+			}),
+	},
+	rules: {
+		list: () => request<{ rules: RuleRow[] }>("/api/skills/rules/all"),
+		create: (data: { name: string; content: string; global?: boolean }) =>
+			request<{ rule: RuleRow }>("/api/skills/rules", {
+				method: "POST",
+				body: JSON.stringify(data),
+			}),
+		update: (id: string, data: Record<string, unknown>) =>
+			request<{ rule: RuleRow }>(`/api/skills/rules/${id}`, {
+				method: "PATCH",
+				body: JSON.stringify(data),
+			}),
+		remove: (id: string) =>
+			request<{ ok: boolean }>(`/api/skills/rules/${id}`, { method: "DELETE" }),
+	},
+	mcp: {
+		list: () => request<{ servers: McpRow[] }>("/api/skills/mcp/all"),
+		create: (data: {
+			name: string;
+			url: string;
+			transport?: string;
+			headers?: Record<string, string>;
+			global?: boolean;
+		}) =>
+			request<{ server: McpRow }>("/api/skills/mcp", {
+				method: "POST",
+				body: JSON.stringify(data),
+			}),
+		update: (id: string, data: Record<string, unknown>) =>
+			request<{ server: McpRow }>(`/api/skills/mcp/${id}`, {
+				method: "PATCH",
+				body: JSON.stringify(data),
+			}),
+		remove: (id: string) =>
+			request<{ ok: boolean }>(`/api/skills/mcp/${id}`, { method: "DELETE" }),
+		tools: (id: string) =>
+			request<{ tools: Array<{ name: string; description?: string }>; status: string; error?: string }>(
+				`/api/skills/mcp/${id}/tools`,
+				{ method: "POST", body: "{}" },
+			),
+	},
+
 	// 管理端
 	admin: {
 		stats: () => request<AdminStats>("/api/admin/stats"),
@@ -608,4 +675,46 @@ export interface MediaFileRow {
 	mime_type: string;
 	size: number;
 	created_at: string;
+}
+
+export interface SkillRow {
+	id: string;
+	owner_id: string | null;
+	name: string;
+	description: string;
+	content: string;
+	source: string;
+	enabled: number;
+	created_at: string;
+}
+
+export interface RuleRow {
+	id: string;
+	owner_id: string | null;
+	name: string;
+	content: string;
+	enabled: number;
+	created_at: string;
+}
+
+export interface McpRow {
+	id: string;
+	owner_id: string | null;
+	name: string;
+	url: string;
+	transport: string;
+	headers: string | null;
+	enabled: number;
+	last_status: string | null;
+	last_checked_at: string | null;
+	created_at: string;
+}
+
+export interface HubEntry {
+	id: string;
+	name: string;
+	description?: string;
+	url: string;
+	author?: string;
+	tags?: string[];
 }

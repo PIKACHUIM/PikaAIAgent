@@ -35,6 +35,9 @@ export interface AppEnv {
 	S3_SECRET_ACCESS_KEY?: string;
 	S3_PUBLIC_URL?: string;
 
+	// SkillHub 索引地址（JSON 数组）
+	SKILLHUB_INDEX?: string;
+
 	// 邮件
 	PLUNK_API_KEY?: string;
 	MAIL_FROM?: string;

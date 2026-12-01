@@ -219,6 +219,42 @@ export interface MediaJob {
 	updated_at: string;
 }
 
+export interface Skill {
+	id: string;
+	owner_id: string | null;
+	name: string;
+	description: string;
+	content: string;
+	source: string;
+	enabled: number;
+	created_at: string;
+	updated_at: string;
+}
+
+export interface Rule {
+	id: string;
+	owner_id: string | null;
+	name: string;
+	content: string;
+	enabled: number;
+	created_at: string;
+	updated_at: string;
+}
+
+export interface McpServer {
+	id: string;
+	owner_id: string | null;
+	name: string;
+	url: string;
+	transport: string;
+	headers: string | null;
+	enabled: number;
+	last_status: string | null;
+	last_checked_at: string | null;
+	created_at: string;
+	updated_at: string;
+}
+
 export interface Setting {
 	key: string;
 	value: string;
@@ -249,5 +285,8 @@ export interface Database {
 	ledger_entries: LedgerEntry;
 	settings: Setting;
 	media_jobs: MediaJob;
+	skills: Skill;
+	rules: Rule;
+	mcp_servers: McpServer;
 	schema_migrations: SchemaMigration;
 }

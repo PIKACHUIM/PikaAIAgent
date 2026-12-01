@@ -18,4 +18,5 @@ export default [
 	route("admin", "routes/admin.tsx"),
 	route("connect", "routes/connect.tsx"),
 	route("media", "routes/media.tsx"),
+	route("skills", "routes/skills.tsx"),
 ] satisfies RouteConfig;

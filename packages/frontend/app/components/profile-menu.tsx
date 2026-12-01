@@ -94,6 +94,14 @@ export function ProfileMenu() {
 						<Text>设置</Text>
 					</MenuItem>
 					<MenuItem
+						value="skills"
+						rounded="xl"
+						onClick={() => navigate("/skills")}
+					>
+						<Icon as={LuSettings} />
+						<Text>技能与扩展</Text>
+					</MenuItem>
+					<MenuItem
 						value="media"
 						rounded="xl"
 						onClick={() => navigate("/media")}
