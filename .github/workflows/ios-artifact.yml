@@ -44,7 +44,7 @@ jobs:
         run: |
           set -o pipefail
           pnpm tauri ios init --ci 2>&1 | tee -a "$GITHUB_WORKSPACE/ios-build.log"
-      - name: Pin simulator arch to arm64
+      - name: Pin simulator arch to the host arch (x86_64 on Intel runners)
         working-directory: packages/frontend
         run: |
           set -euo pipefail
@@ -55,10 +55,10 @@ jobs:
 
           path = sys.argv[1]
           text = open(path, encoding="utf-8").read()
-          for key in ("ARCHS", "VALID_ARCHS"):
+          for key in ("ARCHS",):
               text, count = re.subn(
                   rf"(?m)^(\s*){key} = \(\s*arm64,\s*x86_64,?\s*\);",
-                  rf"\g<1>{key} = (arm64);",
+                  rf"\g<1>{key} = (x86_64);",
                   text,
               )
               print(f"{key}: {count} replacement(s)")
@@ -69,7 +69,7 @@ jobs:
         working-directory: packages/frontend
         run: |
           set -o pipefail
-          pnpm tauri ios build --target aarch64-sim --ci 2>&1 | tee -a "$GITHUB_WORKSPACE/ios-build.log"
+          pnpm tauri ios build --target x86_64-sim --ci 2>&1 | tee -a "$GITHUB_WORKSPACE/ios-build.log"
       - name: Collect and push artifacts
         if: always()
         run: |
