@@ -1,0 +1,75 @@
+name: iOS Matrix Artifact
+
+# 临时工作流：在多个 macOS 标签上并行排队，谁先拿到 runner 谁产出 iOS 模拟器 .app。
+# 结果推到 ci-artifacts/ios 分支。验证结束后删除。
+
+on:
+  push:
+    tags: ["ios-matrix-*"]
+
+permissions:
+  contents: write
+
+jobs:
+  ios:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ["macos-13", "macos-14", "macos-15"]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select a pre-26 Xcode
+        run: |
+          set +e
+          ls -d /Applications/Xcode*.app
+          for v in 16.4 16.3 16.2 16.1 16.0 15.4; do
+            d="/Applications/Xcode_$v.app"
+            if [ -d "$d" ]; then sudo xcode-select -s "$d"; echo "using $d"; break; fi
+          done
+          xcodebuild -version
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios,aarch64-apple-ios-sim,x86_64-apple-ios
+      - run: pnpm install --frozen-lockfile
+      - name: Init iOS project
+        working-directory: packages/frontend
+        run: |
+          set -o pipefail
+          pnpm tauri ios init --ci 2>&1 | tee -a "$GITHUB_WORKSPACE/ios-build.log"
+      - name: Build unsigned iOS simulator app
+        working-directory: packages/frontend
+        run: |
+          set -o pipefail
+          pnpm tauri ios build --target aarch64-sim --ci 2>&1 | tee -a "$GITHUB_WORKSPACE/ios-build.log"
+      - name: Collect and push artifacts
+        if: always()
+        run: |
+          set -euo pipefail
+          mkdir -p ci-artifacts/ios ci-artifacts/logs
+          if [ -f ios-build.log ]; then tail -n 400 ios-build.log > "ci-artifacts/logs/ios-${{ matrix.os }}.log"; else echo "no build log" > "ci-artifacts/logs/ios-${{ matrix.os }}.log"; fi
+          find packages/frontend/src-tauri/gen/apple -name "*.app" -type d -prune -print > apps.txt 2>/dev/null || true
+          cat apps.txt
+          if [ -s apps.txt ]; then
+            while IFS= read -r app; do
+              name=$(basename "$app" | tr ' ' '-')
+              ditto -c -k --sequesterRsrc --keepParent "$app" "ci-artifacts/ios/${name}.zip"
+            done < apps.txt
+          else
+            echo "no .app produced"
+          fi
+          ls -la ci-artifacts/ios
+          git config user.name "pika-ci"
+          git config user.email "ci@pika.ai"
+          git checkout -B "ci-artifacts/ios-${{ matrix.os }}"
+          git add -f ci-artifacts
+          git commit -m "ci: iOS unsigned simulator app (${{ matrix.os }})" || echo "nothing to commit"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" HEAD:"ci-artifacts/ios-${{ matrix.os }}"
