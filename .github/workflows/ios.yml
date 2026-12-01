@@ -7,7 +7,9 @@ on:
 
 jobs:
   build:
-    # 该账号的 arm64 托管 runner（macos-14/macos-15）无法供给，macOS 15 的 Intel 变体可用。
+    # 该账号无法供给 arm64 托管 runner（macos-14/macos-15 会以
+    # "The configuration 'macos-14-arm64-us-default' is not supported" 直接取消），
+    # macOS 15 的 Intel 变体可用。
     runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
@@ -30,21 +32,48 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-apple-ios,aarch64-apple-ios-sim,x86_64-apple-ios
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: packages/frontend/src-tauri -> target
       - run: pnpm install --frozen-lockfile
       - name: Init iOS project
         working-directory: packages/frontend
         run: pnpm tauri ios init --ci
+      - name: Pin the generated project to a single simulator slice
+        working-directory: packages/frontend
+        run: |
+          set -euo pipefail
+          PBX=src-tauri/gen/apple/app.xcodeproj/project.pbxproj
+          # 工程由 tauri CLI 用 xcodegen 生成，模拟器架构默认是 arm64 + x86_64 双架构；
+          # 但 xcode-script 在 Intel 主机上只会产出 x86_64 静态库，双架构链接必然失败。
+          python3 - "$PBX" <<'PY'
+          import re
+          import sys
+
+          path = sys.argv[1]
+          text = open(path, encoding="utf-8").read()
+          for key in ("ARCHS",):
+              text, count = re.subn(
+                  rf"(?m)^(\s*){key} = \(\s*arm64,\s*x86_64,?\s*\);",
+                  rf"\g<1>{key} = (x86_64);",
+                  text,
+              )
+              print(f"{key}: {count} replacement(s)")
+          open(path, "w", encoding="utf-8").write(text)
+          PY
+          grep -n "ARCHS" "$PBX"
       - name: Build unsigned simulator app
         working-directory: packages/frontend
-        run: pnpm tauri ios build --target aarch64-sim --ci
+        run: pnpm tauri ios build --target x86_64 --ci
       - name: Collect .app bundles
         working-directory: packages/frontend
         run: |
+          set -euo pipefail
           mkdir -p ios-out
-          find src-tauri/gen/apple -name "*.app" -type d -prune -print -exec cp -R {} ios-out/ \; || true
+          find src-tauri/gen/apple src-tauri/target -name "*.app" -type d -prune -exec cp -R {} ios-out/ \; 2>/dev/null || true
           ls -la ios-out
       - uses: actions/upload-artifact@v4
         with:
           name: pika-ai-ios
           path: packages/frontend/ios-out/**
-          if-no-files-found: warn
+          if-no-files-found: error
