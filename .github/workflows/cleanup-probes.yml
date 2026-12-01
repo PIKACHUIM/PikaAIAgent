@@ -1,0 +1,57 @@
+name: Cleanup Probes
+
+# 临时工作流：删除验证期间创建的临时标签、分支与草稿 Release。验证结束后删除。
+
+on:
+  push:
+    tags: ["cleanup-*"]
+
+permissions:
+  contents: write
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Delete temporary releases
+        run: |
+          set +e
+          for r in $(gh release list --limit 100 --json tagName --jq '.[].tagName'); do
+            case "$r" in
+              probe-*|v0.1.0)
+                echo "delete release $r"
+                gh release delete "$r" --yes --cleanup-tag
+                ;;
+            esac
+          done
+      - name: Delete temporary tags
+        run: |
+          set +e
+          for t in $(gh api "repos/$GITHUB_REPOSITORY/git/refs/tags?per_page=100" --jq '.[].ref' | sed 's#refs/tags/##'); do
+            case "$t" in
+              run-android-*|run-ios-*|run-deploy-*|ci-artifacts-*|debug-release-*|probe-release-*|push-check*|ios-artifact-*|macos-artifact-*|cleanup-*|v0.1.0)
+                echo "delete tag $t"
+                gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/tags/$t"
+                ;;
+            esac
+          done
+      - name: Delete temporary branches
+        run: |
+          set +e
+          for b in $(gh api "repos/$GITHUB_REPOSITORY/branches?per_page=100" --jq '.[].name'); do
+            case "$b" in
+              ci-artifacts/*|ci-logs/*)
+                echo "delete branch $b"
+                gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$b"
+                ;;
+            esac
+          done
+      - name: Report remaining refs
+        run: |
+          set +e
+          echo "== tags =="; gh api "repos/$GITHUB_REPOSITORY/git/refs/tags?per_page=100" --jq '.[].ref'
+          echo "== branches =="; gh api "repos/$GITHUB_REPOSITORY/branches?per_page=100" --jq '.[].name'
+          echo "== releases =="; gh release list --limit 100
