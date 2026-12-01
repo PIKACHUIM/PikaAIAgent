@@ -151,13 +151,13 @@ On Windows, `tauri android build` needs Developer Mode for symlinks. Without it,
 GitHub Actions:
 
 - `.github/workflows/ci.yml`: typecheck, unit tests and a frontend build
-- `.github/workflows/release.yml`: on `v*` tags, build macOS (arm64/x64), Linux and Windows bundles into a draft release
-- `.github/workflows/android.yml` / `ios.yml`: manual; the Android job installs SDK 34, build-tools 34.0.0 and NDK 27 itself and produces an APK, the iOS job produces an unsigned simulator `.app` (device installs still need Apple signing)
+- `.github/workflows/release.yml`: on `v*` tags, build macOS (arm64/x64), Linux and Windows bundles and attach them to a draft release with `gh release upload` (no `tauri-action` dependency)
+- `.github/workflows/android.yml` / `ios.yml`: manual; the Android job installs SDK 34, build-tools 34.0.0 and NDK 27 itself and produces an APK (`ANDROID_HOME` and `ANDROID_SDK_ROOT` must point at the same directory or Gradle aborts), the iOS job runs on `macos-15` with a pre-26 Xcode to produce an unsigned simulator `.app` (`arm64-sim` fails on Xcode 26 with `invalid target triple`; device installs still need Apple signing)
 - `.github/workflows/deploy.yml`: manual, verifies the D1 binding, builds the frontend, applies remote migrations, deploys the Worker and runs `scripts/smoke-prod.sh` (requires `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, optional `PROD_URL`; missing credentials fail fast in the "Check Cloudflare credentials" step)
 
 Android APKs are installable out of the box via the debug-key fallback; iOS builds still require a macOS runner with Xcode and signing certificates.
 
-Archive local artifacts in the repo-root `dist/` folder (gitignored), e.g. `pika-ai-windows-<ver>-setup.exe`, `pika-ai-windows-<ver>-portable.exe`, `pika-ai-android-<ver>.apk`. iOS output cannot be cross-compiled from Windows.
+Archive local artifacts in the repo-root `dist/` folder (gitignored): `pika-ai-windows-<ver>-setup.exe`, `pika-ai-windows-<ver>-portable.exe`, `pika-ai-android-<ver>.apk`, `pika-ai-macos-<ver>-arm64.dmg`, `pika-ai-macos-<ver>-x64.dmg`, `pika-ai-ios-<ver>-simulator.zip`. iOS output cannot be cross-compiled from Windows.
 
 ## API map
 

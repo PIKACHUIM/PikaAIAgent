@@ -164,11 +164,11 @@ cd gen/android && ./gradlew :app:assembleUniversalRelease \
 GitHub Actions：
 
 - `.github/workflows/ci.yml`：类型检查、单元测试与前端构建
-- `.github/workflows/release.yml`：打 `v*` 标签后构建 macOS（arm64/x64）、Linux、Windows 安装包并创建草稿 Release
-- `.github/workflows/android.yml` / `ios.yml`：手动触发；Android 工作流会自行下载 SDK 34、build-tools 34.0.0 与 NDK 27 并产出 APK，iOS 工作流产出模拟器用的未签名 `.app`（装真机需 Apple 签名证书）
+- `.github/workflows/release.yml`：打 `v*` 标签后构建 macOS（arm64/x64）、Linux、Windows 安装包，用 `gh release upload` 把安装包挂到草稿 Release（不再依赖 `tauri-action`）
+- `.github/workflows/android.yml` / `ios.yml`：手动触发；Android 工作流会自行下载 SDK 34、build-tools 34.0.0 与 NDK 27 并产出 APK（`ANDROID_HOME` 与 `ANDROID_SDK_ROOT` 必须指向同一目录，否则 Gradle 直接报错），iOS 工作流在 `macos-15` 上选用 26 之前的 Xcode 产出模拟器用的未签名 `.app`（`arm64-sim` 目标在 Xcode 26 会报 `invalid target triple`；装真机需 Apple 签名证书）
 - `.github/workflows/deploy.yml`：手动触发，校验 D1 绑定、构建前端、执行远端迁移、部署 Worker 并跑 `scripts/smoke-prod.sh`（需配置 `CLOUDFLARE_API_TOKEN`、`CLOUDFLARE_ACCOUNT_ID`，可选 `PROD_URL`；缺少凭据时会在「Check Cloudflare credentials」步骤直接报错）
 
-本地构建产物建议统一归档到仓库根目录 `dist/`（已被 gitignore），例如 `pika-ai-windows-<ver>-setup.exe`、`pika-ai-windows-<ver>-portable.exe`、`pika-ai-android-<ver>.apk`。iOS 产物需要 macOS runner 与 Xcode，本地无法交叉编译。
+本地构建产物统一归档到仓库根目录 `dist/`（已被 gitignore）：`pika-ai-windows-<ver>-setup.exe`、`pika-ai-windows-<ver>-portable.exe`、`pika-ai-android-<ver>.apk`、`pika-ai-macos-<ver>-arm64.dmg`、`pika-ai-macos-<ver>-x64.dmg`、`pika-ai-ios-<ver>-simulator.zip`。iOS 产物需要 macOS runner 与 Xcode，本地无法交叉编译。
 
 ## 主要 API
 
