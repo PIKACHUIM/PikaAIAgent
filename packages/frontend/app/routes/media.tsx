@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
 	Badge,
 	Box,
@@ -20,6 +20,7 @@ import { toaster } from "~/components/ui/toaster";
 
 export default function Media() {
 	const models = useModelsStore((s) => s.models);
+	const setModels = useModelsStore((s) => s.setModels);
 	const imageModels = useMemo(
 		() => models.filter((m) => m.capabilities?.image),
 		[models],
@@ -29,12 +30,20 @@ export default function Media() {
 		[models],
 	);
 
+	// 直接打开本页时也要拉取模型，否则能力列表为空
+	const { data: modelsRes } = useQuery({ queryKey: ["models"], queryFn: api.models });
+	useEffect(() => {
+		if (modelsRes?.models?.length) setModels(modelsRes.models);
+	}, [modelsRes, setModels]);
+
 	const qc = useQueryClient();
 	const [prompt, setPrompt] = useState("");
-	const [imageModel, setImageModel] = useState(imageModels[0]?.name ?? "");
-	const [videoModel, setVideoModel] = useState(videoModels[0]?.name ?? "");
+	const [imageModel, setImageModel] = useState("");
+	const [videoModel, setVideoModel] = useState("");
 	const [images, setImages] = useState<string[]>([]);
 	const [videoUrl, setVideoUrl] = useState<string | null>(null);
+	const activeImageModel = imageModel || imageModels[0]?.name || "";
+	const activeVideoModel = videoModel || videoModels[0]?.name || "";
 
 	const { data: jobs, refetch: refetchJobs } = useQuery({
 		queryKey: ["media-jobs"],
@@ -54,9 +63,8 @@ export default function Media() {
 
 	const genImage = useMutation({
 		mutationFn: () => {
-			const model = imageModel || imageModels[0]?.name;
-			if (!model) throw new Error("没有可用的生图模型");
-			return api.media.images({ model, prompt, n: 1 });
+			if (!activeImageModel) throw new Error("没有可用的生图模型");
+			return api.media.images({ model: activeImageModel, prompt, n: 1 });
 		},
 		onSuccess: (res) => {
 			setImages(res.urls);
@@ -68,9 +76,8 @@ export default function Media() {
 
 	const genVideo = useMutation({
 		mutationFn: () => {
-			const model = videoModel || videoModels[0]?.name;
-			if (!model) throw new Error("没有可用的视频模型");
-			return api.media.videos({ model, prompt });
+			if (!activeVideoModel) throw new Error("没有可用的视频模型");
+			return api.media.videos({ model: activeVideoModel, prompt });
 		},
 		onSuccess: (res) => {
 			toaster.success({ title: "视频任务已提交", description: `任务 ${res.job.id}` });
@@ -102,11 +109,11 @@ export default function Media() {
 				<HStack mt={3} wrap="wrap">
 					<Text fontSize="sm">生图模型</Text>
 					<select
-						value={imageModel}
+						value={activeImageModel}
 						onChange={(e) => setImageModel(e.target.value)}
 						style={{ padding: 6, borderRadius: 8 }}
 					>
-						<option value="">默认</option>
+						{imageModels.length === 0 && <option value="">默认</option>}
 						{imageModels.map((m) => (
 							<option key={m.name} value={m.name}>
 								{m.display_name || m.name}
@@ -124,11 +131,11 @@ export default function Media() {
 						视频模型
 					</Text>
 					<select
-						value={videoModel}
+						value={activeVideoModel}
 						onChange={(e) => setVideoModel(e.target.value)}
 						style={{ padding: 6, borderRadius: 8 }}
 					>
-						<option value="">默认</option>
+						{videoModels.length === 0 && <option value="">默认</option>}
 						{videoModels.map((m) => (
 							<option key={m.name} value={m.name}>
 								{m.display_name || m.name}
