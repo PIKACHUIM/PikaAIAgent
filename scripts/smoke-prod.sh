@@ -3,7 +3,7 @@
 # 用法：bash scripts/smoke-prod.sh [https://your-worker.example.com]
 set -euo pipefail
 
-BASE="${1:-${PROD_URL:-https://pika-ai.52pika.workers.dev}}"
+BASE="${1:-${PROD_URL:-https://aiagents-work.52pika.workers.dev}}"
 BASE="${BASE%/}"
 
 pass=0

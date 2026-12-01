@@ -54,4 +54,4 @@ jobs:
       - name: Smoke test production
         env:
           PROD_URL: ${{ secrets.PROD_URL }}
-        run: bash scripts/smoke-prod.sh "${PROD_URL:-https://pika-ai.52pika.workers.dev}"
+        run: bash scripts/smoke-prod.sh "${PROD_URL:-https://aiagents-work.52pika.workers.dev}"
