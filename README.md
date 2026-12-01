@@ -94,7 +94,7 @@ pnpm --filter workers db:migrate:local
 
 ```bash
 pnpm typecheck   # workers + frontend
-pnpm test        # vitest（计费、加密、MD5、易支付签名）
+pnpm test        # vitest：计费、加密、MD5、易支付签名、连接模式与 SSE 解析
 ```
 
 ## 部署

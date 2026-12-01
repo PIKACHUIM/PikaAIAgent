@@ -11,7 +11,7 @@
 		"build:frontend": "pnpm --filter frontend build",
 		"fly": "pnpm --filter frontend build && pnpm --filter workers run deploy",
 		"typecheck": "pnpm --filter workers typecheck && pnpm --filter frontend typecheck",
-		"test": "pnpm --filter workers test"
+		"test": "pnpm --filter workers test && pnpm --filter frontend test"
 	},
 	"devDependencies": {
 		"@biomejs/biome": "^1.9.4",

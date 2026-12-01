@@ -94,7 +94,7 @@ Set these in `packages/workers/.dev.vars` locally, or via `wrangler secret put` 
 
 ```bash
 pnpm typecheck   # workers + frontend
-pnpm test        # vitest: billing, crypto, MD5, zpay signing
+pnpm test        # vitest: billing, crypto, MD5, zpay signing, connection modes and SSE parsing
 ```
 
 ## Deploy
