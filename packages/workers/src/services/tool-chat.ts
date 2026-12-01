@@ -5,7 +5,7 @@
 import type { AppEnv } from "../env";
 import type { AgentTool } from "./mcp-client";
 import { callMcpTool } from "./mcp-client";
-import { callUpstream, resolveUpstream, toUpstreamError } from "./upstream";
+import { callUpstreamWithFailover, toUpstreamError } from "./upstream";
 
 interface ToolCall {
 	id: string;
@@ -18,6 +18,26 @@ interface ChatMessage {
 	content: string;
 	tool_calls?: ToolCall[];
 	tool_call_id?: string;
+}
+
+export type ToolPermission = "read" | "write" | "all";
+export type ToolLevel = "read" | "write" | "destructive";
+
+const DESTRUCTIVE = /(delete|remove|drop|destroy|truncate|purge|reset|kill|exec|shell|command|overwrite)/i;
+const WRITE = /(create|update|set|add|insert|patch|put|post|send|upload|edit|move|rename|install|run|write|save|publish)/i;
+
+/** 按工具名/描述粗分权限等级，未知一律按写操作处理 */
+export function classifyTool(name: string, description?: string): ToolLevel {
+	const text = `${name} ${description ?? ""}`;
+	if (DESTRUCTIVE.test(text)) return "destructive";
+	if (WRITE.test(text)) return "write";
+	return "read";
+}
+
+function allow(level: ToolLevel, permission: ToolPermission): boolean {
+	if (permission === "all") return true;
+	if (permission === "write") return level !== "destructive";
+	return level === "read";
 }
 
 export interface ToolChatResult {
@@ -33,8 +53,8 @@ export async function runToolChat(
 	messages: Array<{ role: string; content: string }>,
 	tools: AgentTool[],
 	maxRounds = 3,
+	permission: ToolPermission = "write",
 ): Promise<ToolChatResult> {
-	const upstream = await resolveUpstream(env, modelName);
 	const byAlias = new Map(tools.map((t) => [t.alias, t]));
 	const toolDefs = tools.map((t) => ({
 		type: "function" as const,
@@ -54,12 +74,10 @@ export async function runToolChat(
 	const calls: ToolChatResult["toolCalls"] = [];
 
 	for (let round = 0; round < maxRounds; round++) {
-		const res = await callUpstream({
-			baseUrl: upstream.baseUrl,
-			apiKey: upstream.apiKey,
+		const { res } = await callUpstreamWithFailover(env, modelName, {
 			path: "/chat/completions",
 			body: {
-				model: upstream.model.name,
+				model: modelName,
 				messages: history,
 				tools: toolDefs,
 				tool_choice: "auto",
@@ -89,6 +107,13 @@ export async function runToolChat(
 			let result: string;
 			if (!mapped) {
 				result = `未知工具：${call.function.name}`;
+			} else if (!allow(classifyTool(mapped.tool.name, mapped.tool.description), permission)) {
+				result = `工具 ${mapped.server.name}/${mapped.tool.name} 需要更高权限（当前：${permission}），已阻止执行。`;
+				calls.push({
+					name: `${mapped.server.name}/${mapped.tool.name}`,
+					args: call.function.arguments,
+					result,
+				});
 			} else {
 				let args: Record<string, unknown> = {};
 				try {

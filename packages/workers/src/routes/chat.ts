@@ -6,7 +6,7 @@ import { Hono } from "hono";
 import type { HonoApp } from "../types/hono";
 import { repo, requireAuth } from "../middleware/auth";
 import { badRequest, forbidden, notFound, unauthorized } from "../lib/api-error";
-import { callUpstream, resolveUpstream, toUpstreamError } from "../services/upstream";
+import { callUpstreamWithFailover, toUpstreamError } from "../services/upstream";
 import { collectMcpTools } from "../services/mcp-client";
 import { runToolChat } from "../services/tool-chat";
 import {
@@ -102,6 +102,7 @@ interface ChatRequestBody {
 	message?: string;
 	model?: string;
 	files?: Array<{ url: string; mimeType?: string; fileName?: string }>;
+	tool_permission?: "read" | "write" | "all";
 }
 
 chatRoutes.post("/completions", async (c) => {
@@ -114,7 +115,6 @@ chatRoutes.post("/completions", async (c) => {
 	if (!body.model) throw badRequest("缺少 model 参数");
 
 	await assertCanSpend(c.env, user);
-	const upstream = await resolveUpstream(c.env, body.model);
 	const multiplier = await getRateMultiplier(c.env, user);
 
 	const r = repo(c.env);
@@ -177,7 +177,14 @@ chatRoutes.post("/completions", async (c) => {
 	// 有 MCP 工具时走工具调用循环（非流式），结果再以 SSE 返回
 	const mcpTools = await collectMcpTools(c.env, user.id);
 	if (mcpTools.length > 0) {
-		const result = await runToolChat(c.env, body.model, upstreamMessages, mcpTools);
+		const result = await runToolChat(
+			c.env,
+			body.model,
+			upstreamMessages,
+			mcpTools,
+			3,
+			body.tool_permission ?? "write",
+		);
 		const usageInfo = {
 			prompt_tokens: result.promptTokens,
 			completion_tokens: result.completionTokens,
@@ -241,18 +248,20 @@ chatRoutes.post("/completions", async (c) => {
 		});
 	}
 
-	const upstreamRes = await callUpstream({
-		baseUrl: upstream.baseUrl,
-		apiKey: upstream.apiKey,
-		path: "/chat/completions",
-		body: {
-			model: upstream.model.name,
-			messages: upstreamMessages,
-			stream: true,
-			stream_options: { include_usage: true },
+	const { res: upstreamRes, attempt: upstream } = await callUpstreamWithFailover(
+		c.env,
+		body.model,
+		{
+			path: "/chat/completions",
+			body: {
+				model: body.model,
+				messages: upstreamMessages,
+				stream: true,
+				stream_options: { include_usage: true },
+			},
+			signal: c.req.raw.signal,
 		},
-		signal: c.req.raw.signal,
-	});
+	);
 	if (!upstreamRes.ok) throw await toUpstreamError(upstreamRes, "对话");
 
 	const conversationId = conv.id;

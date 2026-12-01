@@ -13,7 +13,11 @@ import {
 	estimateTokens,
 	getRateMultiplier,
 } from "../services/billing";
-import { callUpstream, resolveUpstream, toUpstreamError } from "../services/upstream";
+import {
+	callUpstreamWithFailover,
+	resolveUpstream,
+	toUpstreamError,
+} from "../services/upstream";
 import { assertCapability, generateImages, generateVideo } from "../services/media";
 import type { Model } from "../db/types";
 
@@ -69,7 +73,6 @@ gatewayRoutes.post("/chat/completions", async (c) => {
 	}
 
 	await assertCanSpend(c.env, user);
-	const upstream = await resolveUpstream(c.env, body.model);
 	const multiplier = await getRateMultiplier(c.env, user);
 	const apiKeyId = c.get("apiKeyId");
 
@@ -79,17 +82,19 @@ gatewayRoutes.post("/chat/completions", async (c) => {
 	const estimatedPrompt = estimateTokens(promptText);
 
 	const start = Date.now();
-	const upstreamRes = await callUpstream({
-		baseUrl: upstream.baseUrl,
-		apiKey: upstream.apiKey,
-		path: "/chat/completions",
-		body: {
-			...body,
-			model: upstream.model.name,
-			stream: Boolean(body.stream),
+	const { res: upstreamRes, attempt: upstream } = await callUpstreamWithFailover(
+		c.env,
+		body.model,
+		{
+			path: "/chat/completions",
+			body: {
+				...body,
+				model: body.model,
+				stream: Boolean(body.stream),
+			},
+			signal: c.req.raw.signal,
 		},
-		signal: c.req.raw.signal,
-	});
+	);
 
 	if (!upstreamRes.ok) throw await toUpstreamError(upstreamRes, "对话");
 

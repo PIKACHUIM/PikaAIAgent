@@ -7,7 +7,7 @@ import type { AgentRun, AgentTeam, User } from "../db/types";
 import { repo } from "../middleware/auth";
 import { ApiError } from "../lib/api-error";
 import { chargeUsage, computeCostMicros, estimateTokens, getRateMultiplier } from "./billing";
-import { callUpstream, resolveUpstream, toUpstreamError } from "./upstream";
+import { callUpstreamWithFailover, toUpstreamError } from "./upstream";
 
 export interface TeamRole {
 	name: string;
@@ -30,12 +30,9 @@ export async function complete(
 	modelName: string,
 	messages: Array<{ role: string; content: string }>,
 ): Promise<Completion> {
-	const upstream = await resolveUpstream(env, modelName);
-	const res = await callUpstream({
-		baseUrl: upstream.baseUrl,
-		apiKey: upstream.apiKey,
+	const { res } = await callUpstreamWithFailover(env, modelName, {
 		path: "/chat/completions",
-		body: { model: upstream.model.name, messages, temperature: 0.4 },
+		body: { model: modelName, messages, temperature: 0.4 },
 	});
 	if (!res.ok) throw await toUpstreamError(res, "Agent");
 	const data = (await res.json()) as {

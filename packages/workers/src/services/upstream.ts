@@ -86,6 +86,70 @@ export interface UpstreamCallOptions {
 	extraHeaders?: Record<string, string>;
 }
 
+export interface UpstreamAttempt {
+	channel: Channel;
+	model: Model;
+	baseUrl: string;
+	apiKey: string;
+}
+
+/** 解析全部可用渠道并解密 Key（按优先级排序） */
+export async function resolveAttempts(
+	env: AppEnv,
+	modelName: string,
+): Promise<UpstreamAttempt[]> {
+	const candidates = await listCandidates(env, modelName);
+	return Promise.all(
+		candidates.map(async (c) => ({
+			...c,
+			apiKey: await decryptSecret(c.channel.api_key_encrypted, env.ENCRYPTION_KEY),
+		})),
+	);
+}
+
+const RETRY_STATUSES = new Set([408, 425, 429, 500, 502, 503, 504]);
+
+/** 按候选渠道依次重试；限流/故障渠道进入冷却 */
+export async function callUpstreamWithFailover(
+	env: AppEnv,
+	modelName: string,
+	opts: Omit<UpstreamCallOptions, "baseUrl" | "apiKey">,
+): Promise<{ res: Response; attempt: UpstreamAttempt }> {
+	const attempts = await resolveAttempts(env, modelName);
+	if (attempts.length === 0) {
+		throw new ApiError(503, "no_channel", `模型 ${modelName} 暂无可用的上游渠道`);
+	}
+	let lastError: unknown = null;
+	let lastRes: Response | null = null;
+	let lastAttempt: UpstreamAttempt | null = null;
+	for (let i = 0; i < attempts.length; i++) {
+		const attempt = attempts[i];
+		try {
+			const res = await callUpstream({
+				...opts,
+				baseUrl: attempt.baseUrl,
+				apiKey: attempt.apiKey,
+			});
+			if (!res.ok && RETRY_STATUSES.has(res.status) && i < attempts.length - 1) {
+				await markChannelCooldown(env, attempt.channel.id, 120).catch(() => {});
+				lastRes = res;
+				lastAttempt = attempt;
+				continue;
+			}
+			return { res, attempt };
+		} catch (err) {
+			lastError = err;
+			await markChannelCooldown(env, attempt.channel.id, 60).catch(() => {});
+		}
+	}
+	if (lastRes && lastAttempt) {
+		return { res: lastRes, attempt: lastAttempt };
+	}
+	throw lastError instanceof Error
+		? lastError
+		: new ApiError(502, "upstream_failed", "所有上游渠道均不可用");
+}
+
 /** 调用上游 OpenAI 兼容接口，返回原始 Response */
 export async function callUpstream(
 	opts: UpstreamCallOptions,
