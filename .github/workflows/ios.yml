@@ -7,7 +7,8 @@ on:
 
 jobs:
   build:
-    runs-on: macos-15
+    # 该账号的 arm64 托管 runner（macos-14/macos-15）无法供给，macOS 15 的 Intel 变体可用。
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
       - name: Select a pre-26 Xcode
@@ -36,8 +37,14 @@ jobs:
       - name: Build unsigned simulator app
         working-directory: packages/frontend
         run: pnpm tauri ios build --target aarch64-sim --ci
+      - name: Collect .app bundles
+        working-directory: packages/frontend
+        run: |
+          mkdir -p ios-out
+          find src-tauri/gen/apple -name "*.app" -type d -prune -print -exec cp -R {} ios-out/ \; || true
+          ls -la ios-out
       - uses: actions/upload-artifact@v4
         with:
           name: pika-ai-ios
-          path: packages/frontend/src-tauri/gen/apple/build/arm64-sim/*.app
+          path: packages/frontend/ios-out/**
           if-no-files-found: warn

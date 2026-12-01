@@ -14,10 +14,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - platform: macos-latest
+          - platform: macos-15-intel
             target: aarch64-apple-darwin
             artifact: macos-aarch64
-          - platform: macos-latest
+          - platform: macos-15-intel
             target: x86_64-apple-darwin
             artifact: macos-x64
           - platform: ubuntu-22.04
@@ -38,7 +38,7 @@ jobs:
           cache: pnpm
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+          targets: ${{ startsWith(matrix.platform, 'macos') && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
       - uses: swatinem/rust-cache@v2
         with:
           workspaces: packages/frontend/src-tauri -> target
