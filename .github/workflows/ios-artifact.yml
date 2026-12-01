@@ -46,6 +46,10 @@ jobs:
           pnpm tauri ios init --ci 2>&1 | tee -a "$GITHUB_WORKSPACE/ios-build.log"
       - name: Build unsigned iOS simulator app
         working-directory: packages/frontend
+        env:
+          # Intel runner 上 Xcode 默认 ARCHS 为 "arm64 x86_64"，会让 xcode-script 一次传两个架构；
+          # 固定成单一 arm64 架构，才能生成 Externals/arm64/release/libapp.a。
+          ARCHS: arm64
         run: |
           set -o pipefail
           pnpm tauri ios build --target aarch64-sim --ci 2>&1 | tee -a "$GITHUB_WORKSPACE/ios-build.log"
@@ -54,7 +58,18 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p ci-artifacts/ios ci-artifacts/logs
-          if [ -f ios-build.log ]; then tail -n 400 ios-build.log > ci-artifacts/logs/ios.log; else echo "no build log" > ci-artifacts/logs/ios.log; fi
+          if [ -f ios-build.log ]; then
+            cp ios-build.log ci-artifacts/logs/ios.log
+            tail -n 400 ios-build.log > ci-artifacts/logs/ios-tail.log
+          else
+            echo "no build log" > ci-artifacts/logs/ios.log
+          fi
+          {
+            echo "== Externals =="
+            find packages/frontend/src-tauri/gen/apple/Externals -maxdepth 4 2>/dev/null || true
+            echo "== apps =="
+            find packages/frontend/src-tauri/gen/apple -name "*.app" -type d -prune -print 2>/dev/null || true
+          } > ci-artifacts/logs/ios-layout.txt
           find packages/frontend/src-tauri/gen/apple -name "*.app" -type d -prune -print > apps.txt 2>/dev/null || true
           cat apps.txt
           if [ -s apps.txt ]; then
