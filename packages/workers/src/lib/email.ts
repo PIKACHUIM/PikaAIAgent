@@ -1,5 +1,5 @@
 /**
- * 邮件发送（Plunk REST API；未配置时仅打印日志）
+ * 邮件发送：优先 Cloudflare Email Service（EMAIL 绑定），其次 Plunk REST API；都未配置时仅打印日志
  */
 
 import type { AppEnv } from "../env";
@@ -11,6 +11,25 @@ export interface MailOptions {
 }
 
 export async function sendMail(env: AppEnv, opts: MailOptions): Promise<void> {
+	const from = env.MAIL_FROM ?? "noreply@pika.ai";
+	const name = env.APP_NAME ?? "Pika AI";
+
+	if (env.EMAIL) {
+		try {
+			await env.EMAIL.send({
+				to: opts.to,
+				from: { email: from, name },
+				subject: opts.subject,
+				html: opts.html,
+				text: opts.html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim(),
+			});
+			return;
+		} catch (err) {
+			console.error("[Mail] send_email 发送失败", err);
+			if (!env.PLUNK_API_KEY) return;
+		}
+	}
+
 	if (!env.PLUNK_API_KEY) {
 		console.log(`[Mail:dev] to=${opts.to} subject=${opts.subject}\n${opts.html}`);
 		return;
@@ -25,8 +44,8 @@ export async function sendMail(env: AppEnv, opts: MailOptions): Promise<void> {
 			to: opts.to,
 			subject: opts.subject,
 			body: opts.html,
-			from: env.MAIL_FROM ?? "noreply@pika.ai",
-			name: env.APP_NAME ?? "Pika AI",
+			from,
+			name,
 		}),
 	});
 	if (!res.ok) {

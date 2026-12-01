@@ -110,7 +110,7 @@ pnpm test        # vitest：计费、加密、MD5、易支付签名、连接模�
 
 上线前检查：
 
-- 邮箱验证码依赖 `PLUNK_API_KEY` / `MAIL_FROM`；未配置时验证码只打印到 Worker 日志（`npx wrangler tail`），正式用户无法完成注册。
+- 邮箱验证码优先使用 Cloudflare Email Service 的 `send_email` 绑定（`EMAIL`），其次 `PLUNK_API_KEY`；两者都未配置时验证码只打印到 Worker 日志（`npx wrangler tail`），正式用户无法完成注册。启用 Cloudflare Email Service 后，在 `wrangler.jsonc` 加 `"send_email": [{ "name": "EMAIL" }]` 即可，无需第三方 API Key。
 - 首个注册用户自动成为管理员；之后可用 `ADMIN_EMAIL` 指定管理员邮箱。
 - 首次登录后到「管理后台 → 渠道 / 模型」添加上游渠道与模型，否则对话与生成无可用模型。
 - `workers.dev` 域名在部分网络下不可直连，建议绑定自有域名的 Custom Domain（需 DNS 编辑权限）。

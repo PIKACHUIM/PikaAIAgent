@@ -49,6 +49,16 @@ export interface AppEnv {
 	// 邮件
 	PLUNK_API_KEY?: string;
 	MAIL_FROM?: string;
+	// Cloudflare Email Service（send_email 绑定），无需第三方 API Key
+	EMAIL?: {
+		send(message: {
+			to: string | string[];
+			from: string | { email: string; name?: string };
+			subject: string;
+			html?: string;
+			text?: string;
+		}): Promise<unknown>;
+	};
 
 	// 内置工具
 	BRAVE_API_KEY?: string;
