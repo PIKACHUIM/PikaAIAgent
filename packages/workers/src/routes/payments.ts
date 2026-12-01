@@ -11,6 +11,11 @@ import type { PaymentOrder, User } from "../db/types";
 import { repo, requireAdmin, requireAuth } from "../middleware/auth";
 import { badRequest, notFound, unauthorized } from "../lib/api-error";
 import { randomHex, timingSafeEqual, toHex } from "../lib/crypto";
+import {
+	createZpayPayUrl,
+	moneyToMicros,
+	verifyZpaySign,
+} from "../services/zpay";
 
 export const paymentRoutes = new Hono<HonoApp>();
 
@@ -81,7 +86,31 @@ paymentRoutes.post("/orders", requireAuth, async (c) => {
 		if (!c.env.ZPAY_PID || !c.env.ZPAY_KEY) {
 			throw badRequest("未配置 ZPAY_PID / ZPAY_KEY，无法使用该支付方式");
 		}
-		throw badRequest("zpay 适配器尚未启用签名实现，请使用 manual 或 nowpayments");
+		const order = await r.paymentOrders.create({
+			user_id: user.id,
+			provider,
+			amount_micros: amount,
+			plan_id: body.plan_id ?? null,
+			payload: planName ? JSON.stringify({ planName }) : null,
+		});
+		const publicUrl = c.env.PAYMENT_PUBLIC_URL ?? new URL(c.req.url).origin;
+		const payUrl = createZpayPayUrl(
+			{
+				pid: c.env.ZPAY_PID,
+				key: c.env.ZPAY_KEY,
+				gateway: c.env.ZPAY_GATEWAY,
+			},
+			{
+				orderId: order.id,
+				amountMicros: amount,
+				name: planName ?? "余额充值",
+				payType: "alipay",
+				notifyUrl: `${publicUrl}/api/payments/webhook/zpay`,
+				returnUrl: `${publicUrl}/recharge`,
+			},
+		);
+		const updated = await r.paymentOrders.update(order.id, { pay_url: payUrl });
+		return c.json({ order: updated });
 	}
 
 	const order = await r.paymentOrders.create({
@@ -111,6 +140,26 @@ paymentRoutes.post("/admin/orders/:id/paid", requireAuth, requireAdmin, async (c
 	if (!order) throw notFound("订单不存在");
 	const result = await fulfillOrder(c.env, order);
 	return c.json({ order: result });
+});
+
+/** 易支付异步回调（GET，返回纯文本 success） */
+paymentRoutes.get("/webhook/zpay", async (c) => {
+	if (!c.env.ZPAY_KEY) return c.text("fail", 400);
+	const params: Record<string, string> = {};
+	for (const [k, v] of new URL(c.req.url).searchParams) params[k] = v;
+	if (!verifyZpaySign(params, c.env.ZPAY_KEY)) {
+		return c.text("fail", 400);
+	}
+	const orderId = params.out_trade_no;
+	if (!orderId) return c.text("fail", 400);
+	const order = await repo(c.env).paymentOrders.findById(orderId);
+	if (!order) return c.text("fail", 404);
+	const paidMicros = moneyToMicros(params.money ?? "0");
+	if (paidMicros !== order.amount_micros) return c.text("fail", 400);
+	if (params.trade_status === "TRADE_SUCCESS" || params.trade_status === "TRADE_FINISHED") {
+		await fulfillOrder(c.env, order);
+	}
+	return c.text("success");
 });
 
 /** NowPayments IPN 回调 */

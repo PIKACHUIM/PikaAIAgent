@@ -4,13 +4,16 @@ import { Center, EmptyState, Image, VStack } from "@chakra-ui/react";
 import { Toaster } from "~/components/ui/toaster";
 import { Provider } from "~/components/ui/provider";
 import logoImg from "~/assets/logo.png";
+import { useLangStore } from "~/lib/i18n";
 
 export function Layout({ children }: { children: React.ReactNode }) {
+	const lang = useLangStore((s) => s.lang);
 	return (
-		<html lang="en" suppressHydrationWarning>
+		<html lang={lang === "zh" ? "zh-CN" : "en"} suppressHydrationWarning>
 			<head>
 				<meta charSet="utf-8" />
 				<meta name="viewport" content="width=device-width, initial-scale=1" />
+				<title>Pika AI</title>
 				<Meta />
 				<Links />
 			</head>

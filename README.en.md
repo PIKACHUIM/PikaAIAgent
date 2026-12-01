@@ -1,173 +1,143 @@
-# OpenChat
+# Pika AI
 
-<p align="center">
-  <img src="docs/logo.png" alt="OpenChat Logo" width="200"/>
-</p>
+Pika AI is a self-hostable AI workspace: a Cloudflare Worker + web console (user and admin surfaces) in the cloud, with Tauri desktop and mobile clients for end users. It supports multiple upstream providers, credit-based billing, image/video generation, Skills/MCP, workspaces, agent teams and payments.
 
-<p align="center">
-  A modern, full-stack application featuring AI-powered chat capabilities, built with React and multi-backend architecture (Cloudflare Workers/Node.js/Golang), supporting cross-platform clients for web, mobile app, and desktop
-</p>
-
-<p align="center">
-  <a href="#features">Features</a> •
-  <a href="#tech-stack">Tech Stack</a> •
-  <a href="#getting-started">Getting Started</a> •
-  <a href="#deployment">Deployment</a> •
-  <a href="#project-structure">Project Structure</a> •
-  <a href="#contributing">Contributing</a> •
-  <a href="#license">License</a>
-</p>
-
-<p align="right">
-  <a href="README.md">中文</a>
-</p>
-
----
-
-<p align="center">
-  <a href="https://chat.antonai.com" target="_blank"><strong>🔥 Live Demo</strong></a>
-</p>
-
-<div align="center">
-  <p><strong>QR Code Login</strong></p>
-  <img src="docs/signin.png" alt="OpenChat Login Screen" width="600"/>
-  
-  <p><strong>Android App</strong></p>
-  <img src="docs/app.png" alt="OpenChat Android App" width="400"/>
-  
-  <p><strong>Intelligent Search</strong></p>
-  <img src="docs/search.png" alt="OpenChat Search Feature" width="800"/>
-</div>
-
-## ✨ Why OpenChat?
-
-OpenChat isn't just another AI chat application. It's built with a modern tech stack to provide a comprehensive AI conversation experience:
-
-- 💪 **Full-stack TypeScript** - Type safety across frontend and backend for improved developer productivity
-- 🚀 **Global Deployment** - Easily deploy worldwide with Cloudflare Workers in seconds
-- 🔄 **Cross-Platform Seamless Sync** - Real-time synchronization across web, mobile, and desktop, switch devices anytime while continuing your conversations
-- 📦 **Fully Featured** - Complete functionality out of the box with no additional configuration needed
-- 🧩 **Highly Extensible** - Modular design makes it easy to add new models and features
+<p align="right"><a href="README.md">中文</a></p>
 
 ## Features
 
-- 🤖 **AI-Powered Interactions**: Integration with OpenAI GPT-4 for natural language conversations
-- 🎨 **Text-to-Image Generation**: Support for Flux AI models to create images from text descriptions
-- 🔍 **Web Search Capabilities**: Integrated Brave Web search functionality
-- 📱 **Multi-Platform Support**: Works on both web browsers and as native applications (via Tauri)
-- 📊 **Modern Database Architecture**: PostgreSQL with Drizzle ORM and Cloudflare Hyperdrive optimization
-- 🔒 **Type-Safe API Communication**: Using Connect RPC and Protocol Buffers
-- 📷 **QR Code Login**: Support for scanning QR codes to log in on Tauri client apps
-- 🖼️ **Image Storage**: Efficient image storage with Cloudflare R2
-- ⚡ **Real-time Responses**: Fast, responsive interface with modern React components
-- 📲 **Three-Platform Sync**: Seamlessly switch between web, mobile, and desktop with real-time chat history synchronization
+### User surface
 
-## Tech Stack
+- Chat: multiple conversations, streaming output, model switching, Markdown / code highlighting
+- Three connection modes
+  - Guest: connect directly to any OpenAI-compatible endpoint with your own base URL and key
+  - sub2api: sign in to sub2api, list and switch keys, toggle models per key
+  - Pika Cloud: sign in to sync cloud models and credits, metered through the `/v1` gateway
+- Image and video: OpenAI-compatible image generation, MiniMax / Grok async video jobs advanced by Cron
+- Workspaces: upload files, extract zips, import GitHub archives, browse and download
+- Skills / Rules / MCP / SkillHub: enabled rules and skills are injected into the system prompt; MCP tools participate in chat
+- Workbench: notes, tasks, memories, automations (Cron)
+- Agent teams: multi-role goal decomposition, parallel execution, run history and cost
+- Billing: plans, custom top-up, redeem codes, order history; admins can confirm payments manually
+- Light/dark theme and Chinese/English switching
 
-### Frontend
-- **Framework**: React with React Router
-- **UI Library**: Chakra UI
-- **Client Support**: Tauri
+### Admin surface
 
-### Backend
-- **Serverless**: Cloudflare Workers (Node.js and Golang backend implementations are in development)
-- **API**: Connect RPC with Protocol Buffers
-- **Type Generation**: buf
+- Dashboard, user management, balance adjustment, group multipliers
+- Upstream channel CRUD with connectivity test, model and price CRUD
+- Plans, redeem codes, usage logs, site settings
+- Payment orders and manual confirmation; zpay and NowPayments callbacks
 
-### Database
-- **Database**: Neon (PostgreSQL)
-- **ORM**: Drizzle ORM
-- **Connection Optimization**: Cloudflare Hyperdrive
+## Stack
 
-### Development Tools
-- **Monorepo Management**: pnpm workspaces
-- **Code Formatting**: Biome
-- **Deployment**: Cloudflare
+| Layer | Choice |
+| --- | --- |
+| Frontend | React 19, React Router 7, Chakra UI v3, TanStack Query, zustand |
+| Clients | Tauri 2 (Windows / macOS / Linux / Android / iOS) |
+| Backend | Cloudflare Workers, Hono, REST + SSE |
+| Data | Kysely with D1 (default) or PostgreSQL |
+| Storage | R2 or any S3-compatible bucket (aws4fetch) |
+| Auth | JWT access + refresh; user API keys stored as SHA-256 only |
+| Billing | Integer micro-CNY (1 CNY = 1,000,000) |
 
-## Getting Started
+## Layout
 
-### Prerequisites
+```
+packages/
+  workers/    # Hono Worker: /api/*, /v1/*, Cron
+  frontend/   # React Router SPA + Tauri shell
+docs/         # screenshots and notes
+```
 
-- [Node.js](https://nodejs.org/) (v18 or later)
-- [pnpm](https://pnpm.io/)
-- [Wrangler CLI](https://developers.cloudflare.com/workers/cli-wrangler/install-update/)
-- [buf CLI](https://buf.build/docs/installation)
+## Local development
 
-### Installation
+Requirements: Node.js 22, pnpm 10, Rust (desktop only), a Wrangler login (deploy only).
 
-1. Clone the repository:
-   ```bash
-   git clone https://github.com/akazwz/openchat-monorepo.git
-   cd openchat-monorepo
-   ```
-
-2. Install dependencies:
-   ```bash
-   pnpm install
-   ```
-
-3. Set up environment variables:
-   ```bash
-   # Create environment files based on examples
-   cp packages/workers/.dev.vars.example packages/workers/.dev.vars
-   cp packages/frontend/.env.example packages/frontend/.env
-   ```
-
-4. Generate Protocol Buffer types:
-   ```bash
-   pnpm gen
-   ```
-
-### Development
-
-Start the development servers:
 ```bash
-pnpm dev
+pnpm install
+pnpm dev:workers     # http://127.0.0.1:8787
+pnpm dev:frontend    # http://localhost:5173
 ```
 
-This will start both the frontend and Cloudflare Worker in development mode.
+Apply local migrations before the first Worker start:
 
-## Deployment
-
-Deploy the application to Cloudflare:
 ```bash
-pnpm fly
+pnpm --filter workers db:migrate:local
 ```
 
-## Project Structure
+The first registered user (or the `ADMIN_EMAIL` account) becomes an admin.
 
+### Environment
+
+Set these in `packages/workers/.dev.vars` locally, or via `wrangler secret put` in production:
+
+| Variable | Purpose |
+| --- | --- |
+| `JWT_SECRET` | Required, JWT signing secret |
+| `ENCRYPTION_KEY` | Recommended, 64-char hex, encrypts upstream channel keys |
+| `ADMIN_EMAIL` | Optional, admin email |
+| `CORS_ORIGINS` | Optional, comma-separated allowlist |
+| `STORAGE_DRIVER` | `d1` (default) or `postgres` |
+| `DATABASE_URL` | PostgreSQL connection string |
+| `STORAGE_BACKEND` | `r2` (default) or `s3` |
+| `S3_ENDPOINT` / `S3_REGION` / `S3_BUCKET` / `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY` / `S3_PUBLIC_URL` | S3-compatible storage |
+| `PAYMENT_PUBLIC_URL` | Public base URL for payment callbacks |
+| `ZPAY_PID` / `ZPAY_KEY` / `ZPAY_GATEWAY` | zpay merchant settings (gateway defaults to `https://zpayz.cn/submit.php`) |
+| `NOWPAYMENTS_API_KEY` / `NOWPAYMENTS_IPN_SECRET` | NowPayments settings |
+| `PLUNK_API_KEY` / `MAIL_FROM` | Email verification codes |
+| `BRAVE_API_KEY` | Web search |
+| `BROWSER_URL` | Optional external browser rendering service |
+
+## Checks
+
+```bash
+pnpm typecheck   # workers + frontend
+pnpm test        # vitest: billing, crypto, MD5, zpay signing
 ```
-├── packages
-│   ├── frontend         # React frontend application
-│   ├── workers          # Cloudflare Workers backend service
-│   ├── nodejs           # Node.js backend implementation
-│   └── golang           # Golang backend implementation
-├── proto                # Protocol Buffer definitions
+
+## Deploy
+
+1. Build the frontend: `pnpm build:frontend`
+2. Apply remote migrations: `pnpm --filter workers db:migrate:remote`
+3. Set secrets: `cd packages/workers && npx wrangler secret put JWT_SECRET` (repeat for the rest)
+4. Deploy: `pnpm --filter workers deploy`
+
+`/api/*` and `/v1/*` are served by the Worker; everything else falls back to static assets.
+
+## Packaging
+
+```bash
+cd packages/frontend
+pnpm tauri build          # current platform
+pnpm tauri android build  # Android (requires SDK/NDK)
+pnpm tauri ios build      # iOS (requires Xcode and signing)
 ```
 
-## Downloads
+GitHub Actions:
 
-- [Android APK Package](https://cdn.bytepacker.com/05eb5d86-a1a1-4076-bf63-5dd810288e25/app-universal-release.apk)
-- [Mac (Apple Silicon) DMG Package](https://cdn.bytepacker.com/2f02716a-d9bf-43db-b511-4fd0fd810813/openchat_0.1.0_aarch64.dmg)
+- `.github/workflows/ci.yml`: typecheck and unit tests
+- `.github/workflows/release.yml`: on `v*` tags, build macOS (arm64/x64), Linux and Windows bundles into a draft release
 
-## Contributing
+Mobile artifacts require signing certificates; add them to the Tauri mobile pipeline or build on a signing-capable machine.
 
-Contributions are welcome! Feel free to submit a Pull Request.
+## API map
 
-1. Fork the repository
-2. Create your feature branch (`git checkout -b feature/amazing-feature`)
-3. Commit your changes (`git commit -m 'Add some amazing feature'`)
-4. Push to the branch (`git push origin feature/amazing-feature`)
-5. Open a Pull Request
+| Prefix | Purpose |
+| --- | --- |
+| `/api/auth` | Signup, email codes, password/code sign-in, refresh, QR login |
+| `/api/user` | Profile, balance, usage, subscriptions, redeem, models, API keys |
+| `/api/chat` | Conversation CRUD and SSE chat (with MCP tool loop) |
+| `/api/agents` | Agent team CRUD, runs, run history |
+| `/api/payments` | Plans, orders, zpay/NowPayments callbacks, admin confirmation |
+| `/api/media` | Image generation, video jobs, media library |
+| `/api/skills` | Skills / Rules / MCP / SkillHub |
+| `/api/workspaces` | Workspaces and files |
+| `/api/notes` `/api/tasks` `/api/memories` `/api/automations` | Workbench |
+| `/api/admin` | Admin console |
+| `/v1` | OpenAI-compatible gateway (`sk-pika-` key auth) |
 
-## License
+## Security notes
 
-We're still deciding which open source license to use. Stay tuned! If you have any suggestions or thoughts, we'd love to hear them.
-
----
-
-## ⚠️ Warning
-
-**This project is currently under active development.** Features may change, APIs may be unstable, and there might be bugs. Use in production environments at your own risk.
-
----
+- Upstream channel keys are encrypted with AES-GCM; user API keys are stored only as hashes plus a prefix
+- Payment callbacks verify signature and amount; fulfilment is idempotent
+- Cloud and client workspaces store and browse files only; user commands are not executed

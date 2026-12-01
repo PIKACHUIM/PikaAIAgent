@@ -96,10 +96,10 @@ export default function SignUp() {
 					textShadow="0 2px 4px rgba(0,0,0,0.3)"
 				>
 					<Heading size="2xl" mb={4}>
-						OpenChat
+						Pika AI
 					</Heading>
 					<Text fontSize="xl" fontWeight="medium" mb={2}>
-						"OpenChat
+						"Pika AI
 						帮助我将繁琐的任务自动化，让我能够专注于真正重要的事情。这是一个改变生活方式的革命性工具。"
 					</Text>
 					<Text fontSize="md">Alex Chen, 资深工程师</Text>
@@ -126,7 +126,7 @@ export default function SignUp() {
 							开启智能之旅
 						</Heading>
 						<Text color="gray.600" mb={8}>
-							加入 OpenChat，让 AI
+							加入 Pika AI，让 AI
 							成为你的得力助手。通过智能化提升效率，激发无限可能。
 						</Text>
 						<Field.Root invalid={!!errors.username}>

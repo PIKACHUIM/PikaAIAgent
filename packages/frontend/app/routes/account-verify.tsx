@@ -107,10 +107,10 @@ export default function VerifyEmail() {
 					textShadow="0 2px 4px rgba(0,0,0,0.3)"
 				>
 					<Heading size="2xl" mb={4}>
-						OpenChat
+						Pika AI
 					</Heading>
 					<Text fontSize="xl" fontWeight="medium" mb={2}>
-						"OpenChat
+						"Pika AI
 						为我打开了一扇通向未来的窗口，每一次对话都充满惊喜与启发。"
 					</Text>
 					<Text fontSize="md">David Li, 教育工作者</Text>

@@ -1,4 +1,14 @@
-import { LuSettings, LuLogOut, LuDownload, LuScanLine, LuImage, LuListTodo } from "react-icons/lu";
+import {
+	LuSettings,
+	LuLogOut,
+	LuDownload,
+	LuScanLine,
+	LuImage,
+	LuListTodo,
+	LuLanguages,
+	LuSun,
+	LuMoon,
+} from "react-icons/lu";
 import { Button, Icon, Text } from "@chakra-ui/react";
 import { useNavigate } from "react-router";
 import { useRef } from "react";
@@ -16,6 +26,8 @@ import {
 } from "~/components/ui/menu";
 import { Avatar } from "~/components/ui/avatar";
 import { useAuthStore } from "~/stores/auth";
+import { useT, useLangStore } from "~/lib/i18n";
+import { useColorMode } from "~/components/ui/color-mode";
 import { toaster } from "~/components/ui/toaster";
 import { authClient } from "~/client";
 import {
@@ -26,6 +38,10 @@ import {
 export function ProfileMenu() {
 	const user = useAuthStore((state) => state.user);
 	const navigate = useNavigate();
+	const t = useT();
+	const lang = useLangStore((state) => state.lang);
+	const toggleLang = useLangStore((state) => state.toggleLang);
+	const { colorMode, toggleColorMode } = useColorMode();
 	const confirmLoginDialogRef = useRef<ConfirmLoginDialogRef>(null);
 
 	function signout() {
@@ -91,7 +107,7 @@ export function ProfileMenu() {
 						onClick={() => navigate("/settings")}
 					>
 						<Icon as={LuSettings} />
-						<Text>设置</Text>
+						<Text>{t("menu.settings")}</Text>
 					</MenuItem>
 					<MenuItem
 						value="workbench"
@@ -99,7 +115,7 @@ export function ProfileMenu() {
 						onClick={() => navigate("/workbench")}
 					>
 						<Icon as={LuListTodo} />
-						<Text>工作台</Text>
+						<Text>{t("menu.workbench")}</Text>
 					</MenuItem>
 					<MenuItem
 						value="workspaces"
@@ -107,7 +123,7 @@ export function ProfileMenu() {
 						onClick={() => navigate("/workspaces")}
 					>
 						<Icon as={LuImage} />
-						<Text>工作空间</Text>
+						<Text>{t("menu.workspaces")}</Text>
 					</MenuItem>
 					<MenuItem
 						value="skills"
@@ -115,7 +131,7 @@ export function ProfileMenu() {
 						onClick={() => navigate("/skills")}
 					>
 						<Icon as={LuSettings} />
-						<Text>技能与扩展</Text>
+						<Text>{t("menu.skills")}</Text>
 					</MenuItem>
 					<MenuItem
 						value="agents"
@@ -123,7 +139,7 @@ export function ProfileMenu() {
 						onClick={() => navigate("/agents")}
 					>
 						<Icon as={LuListTodo} />
-						<Text>Agent 团队</Text>
+						<Text>{t("menu.agents")}</Text>
 					</MenuItem>
 					<MenuItem
 						value="recharge"
@@ -131,7 +147,7 @@ export function ProfileMenu() {
 						onClick={() => navigate("/recharge")}
 					>
 						<Icon as={LuSettings} />
-						<Text>充值中心</Text>
+						<Text>{t("menu.recharge")}</Text>
 					</MenuItem>
 					<MenuItem
 						value="media"
@@ -139,7 +155,7 @@ export function ProfileMenu() {
 						onClick={() => navigate("/media")}
 					>
 						<Icon as={LuImage} />
-						<Text>媒体生成</Text>
+						<Text>{t("menu.media")}</Text>
 					</MenuItem>
 					<MenuItem
 						value="connect"
@@ -147,7 +163,7 @@ export function ProfileMenu() {
 						onClick={() => navigate("/connect")}
 					>
 						<Icon as={LuSettings} />
-						<Text>连接设置</Text>
+						<Text>{t("menu.connect")}</Text>
 					</MenuItem>
 					{user?.role === "admin" && (
 						<MenuItem
@@ -156,20 +172,30 @@ export function ProfileMenu() {
 							onClick={() => navigate("/admin")}
 						>
 							<Icon as={LuSettings} />
-							<Text>管理后台</Text>
+							<Text>{t("menu.admin")}</Text>
 						</MenuItem>
 					)}
+					<MenuItem value="theme" rounded="xl" onClick={toggleColorMode}>
+						<Icon as={colorMode === "dark" ? LuSun : LuMoon} />
+						<Text>
+							{t("menu.theme")}：{colorMode === "dark" ? t("menu.themeLight") : t("menu.themeDark")}
+						</Text>
+					</MenuItem>
+					<MenuItem value="lang" rounded="xl" onClick={toggleLang}>
+						<Icon as={LuLanguages} />
+						<Text>{t("menu.language")}：{lang === "zh" ? "English" : "中文"}</Text>
+					</MenuItem>
 					<MenuItem value="scan" onClick={scanBarcode} rounded="xl">
 						<Icon as={LuScanLine} />
-						<Text>扫描</Text>
+						<Text>{t("menu.scan")}</Text>
 					</MenuItem>
 					<MenuItem value="download" rounded="xl">
 						<Icon as={LuDownload} />
-						<Text>下载客户端</Text>
+						<Text>{t("menu.download")}</Text>
 					</MenuItem>
 					<MenuItem value="signout" onClick={signout} rounded="xl">
 						<Icon as={LuLogOut} />
-						<Text>退出登录</Text>
+						<Text>{t("menu.signout")}</Text>
 					</MenuItem>
 				</MenuContent>
 			</MenuRoot>

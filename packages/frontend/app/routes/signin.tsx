@@ -167,10 +167,10 @@ export default function SignIn() {
 					textShadow="0 2px 4px rgba(0,0,0,0.3)"
 				>
 					<Heading size="2xl" mb={4}>
-						OpenChat
+						Pika AI
 					</Heading>
 					<Text fontSize="xl" fontWeight="medium" mb={2}>
-						"OpenChat
+						"Pika AI
 						让我的日常交流变得更加智能和高效，这是一个真正懂得人类需求的 AI
 						助手。"
 					</Text>
@@ -190,7 +190,7 @@ export default function SignIn() {
 					欢迎回来
 				</Heading>
 				<Text color="gray.600" mb={8}>
-					登录 OpenChat，继续探索 AI 带来的无限可能。
+					登录 Pika AI，继续探索 AI 带来的无限可能。
 				</Text>
 				<Tabs.Root
 					defaultValue={defaultTab}

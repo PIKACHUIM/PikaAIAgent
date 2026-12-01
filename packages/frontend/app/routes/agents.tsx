@@ -16,6 +16,7 @@ import { api } from "~/client";
 import { useAuthStore } from "~/stores/auth";
 import { toaster } from "~/components/ui/toaster";
 import type { AgentRunRow } from "~/lib/api";
+import { useT } from "~/lib/i18n";
 
 const selectStyle: CSSProperties = {
 	border: "1px solid var(--chakra-colors-border)",
@@ -44,6 +45,7 @@ function statusColor(status: AgentRunRow["status"]) {
 
 export default function Agents() {
 	const user = useAuthStore((s) => s.user);
+	const t = useT();
 	if (!user) {
 		return (
 			<VStack p={8}>
@@ -57,10 +59,10 @@ export default function Agents() {
 	return (
 		<VStack align="stretch" gap={5} p={{ base: 4, md: 8 }} maxW="6xl" mx="auto">
 			<HStack justify="space-between">
-				<Heading size="lg">Agent 团队</Heading>
+				<Heading size="lg">{t("agents.title")}</Heading>
 				<Link to="/">
 					<Button size="sm" variant="ghost">
-						返回对话
+						{t("agents.back")}
 					</Button>
 				</Link>
 			</HStack>
@@ -75,6 +77,7 @@ export default function Agents() {
 
 function TeamList() {
 	const qc = useQueryClient();
+	const t = useT();
 	const { data } = useQuery({ queryKey: ["agent-teams"], queryFn: api.agents.teams });
 	const [name, setName] = useState("");
 	const [description, setDescription] = useState("");
@@ -96,18 +99,18 @@ function TeamList() {
 	return (
 		<Box borderWidth={1} rounded="2xl" p={4} flex="0 0 320px" w={{ base: "full", lg: "320px" }}>
 			<Text fontWeight="semibold" mb={3}>
-				我的团队
+				{t("agents.teams")}
 			</Text>
 			<VStack align="stretch" gap={2} mb={4}>
 				<Input
 					size="sm"
-					placeholder="团队名称"
+					placeholder={t("agents.teamName")}
 					value={name}
 					onChange={(e) => setName(e.target.value)}
 				/>
 				<Input
 					size="sm"
-					placeholder="描述（可选）"
+					placeholder={t("agents.teamDesc")}
 					value={description}
 					onChange={(e) => setDescription(e.target.value)}
 				/>
@@ -116,7 +119,7 @@ function TeamList() {
 					disabled={!name.trim() || create.isPending}
 					onClick={() => create.mutate()}
 				>
-					创建团队
+					{t("agents.create")}
 				</Button>
 			</VStack>
 			<VStack align="stretch" gap={2}>
@@ -132,11 +135,11 @@ function TeamList() {
 								colorPalette="red"
 								onClick={() => remove.mutate(team.id)}
 							>
-								删除
+								{t("common.delete")}
 							</Button>
 						</HStack>
 						<Text fontSize="xs" color="fg.muted">
-							{team.description || "无描述"}
+							{team.description || t("agents.noDesc")}
 						</Text>
 						<HStack gap={1} mt={1} flexWrap="wrap">
 							{parseJson<Array<{ name: string }>>(team.roles, []).map((r) => (
@@ -149,7 +152,7 @@ function TeamList() {
 				))}
 				{!data?.teams?.length && (
 					<Text fontSize="sm" color="fg.muted">
-						还没有团队，先创建一个。
+						{t("agents.noTeam")}
 					</Text>
 				)}
 			</VStack>
@@ -159,6 +162,7 @@ function TeamList() {
 
 function RunPanel() {
 	const qc = useQueryClient();
+	const t = useT();
 	const { data: teamData } = useQuery({
 		queryKey: ["agent-teams"],
 		queryFn: api.agents.teams,
@@ -190,7 +194,7 @@ function RunPanel() {
 	return (
 		<Box borderWidth={1} rounded="2xl" p={4} flex="1">
 			<Text fontWeight="semibold" mb={3}>
-				发起任务
+				{t("agents.run")}
 			</Text>
 			<VStack align="stretch" gap={2}>
 				<select
@@ -218,7 +222,7 @@ function RunPanel() {
 				<Textarea
 					size="sm"
 					rows={6}
-					placeholder="描述目标，例如：为登录页做一个可用性评审并给出改进清单"
+					placeholder={t("agents.goal")}
 					value={goal}
 					onChange={(e) => setGoal(e.target.value)}
 				/>
@@ -227,11 +231,11 @@ function RunPanel() {
 					disabled={!effectiveTeam || !effectiveModel || !goal.trim() || run.isPending}
 					onClick={() => run.mutate()}
 				>
-					{run.isPending ? "团队运行中…" : "开始运行"}
+					{run.isPending ? t("agents.running") : t("agents.start")}
 				</Button>
 				{!chatModels.length && (
 					<Text fontSize="xs" color="fg.muted">
-						没有可用的对话模型，请联系管理员配置。
+						{t("agents.noModel")}
 					</Text>
 				)}
 			</VStack>
@@ -240,11 +244,12 @@ function RunPanel() {
 }
 
 function RunHistory() {
+	const t = useT();
 	const { data } = useQuery({ queryKey: ["agent-runs"], queryFn: api.agents.runs });
 	return (
 		<Box borderWidth={1} rounded="2xl" p={4}>
 			<Text fontWeight="semibold" mb={3}>
-				运行记录
+				{t("agents.history")}
 			</Text>
 			<VStack align="stretch" gap={2}>
 				{(data?.runs ?? []).map((r) => (
@@ -252,7 +257,7 @@ function RunHistory() {
 				))}
 				{!data?.runs?.length && (
 					<Text fontSize="sm" color="fg.muted">
-						暂无运行记录。
+						{t("agents.noRuns")}
 					</Text>
 				)}
 			</VStack>
@@ -261,6 +266,7 @@ function RunHistory() {
 }
 
 function RunRow({ run }: { run: AgentRunRow }) {
+	const t = useT();
 	const [open, setOpen] = useState(false);
 	const plan = parseJson<Array<{ role: string; task: string; output: string }>>(
 		run.plan,
@@ -281,7 +287,7 @@ function RunRow({ run }: { run: AgentRunRow }) {
 					</Text>
 				</HStack>
 				<Button size="xs" variant="ghost" onClick={() => setOpen(!open)}>
-					{open ? "收起" : "详情"}
+					{open ? t("agents.collapse") : t("agents.details")}
 				</Button>
 			</HStack>
 			{run.error_message && (
@@ -309,7 +315,7 @@ function RunRow({ run }: { run: AgentRunRow }) {
 					{run.result && (
 						<Box borderWidth={1} rounded="lg" p={2}>
 							<Text fontSize="xs" fontWeight="semibold" mb={1}>
-								最终结论
+								{t("agents.final")}
 							</Text>
 							<Text fontSize="xs" whiteSpace="pre-wrap">
 								{run.result}

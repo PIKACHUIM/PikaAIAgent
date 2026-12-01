@@ -1,173 +1,143 @@
-# OpenChat
+# Pika AI
 
-<p align="center">
-  <img src="docs/logo.png" alt="OpenChat Logo" width="200"/>
-</p>
+Pika AI 是一个可自托管的 AI 工作台：云端为 Cloudflare Worker + Web 控制台（用户态 + 管理后台），桌面与移动端为 Tauri 客户端（仅用户态）。支持多种上游接入方式、按额度计费、生图/视频、Skills/MCP、工作空间、Agent 团队与支付充值。
 
-<p align="center">
-  一个现代化的全栈应用，具有AI驱动的聊天功能，使用React和多后端架构(Cloudflare Workers/Node.js/Golang)构建，支持Web、移动App和桌面端全平台客户端
-</p>
+<p align="right"><a href="README.en.md">English</a></p>
 
-<p align="center">
-  <a href="#功能特点">功能特点</a> •
-  <a href="#技术栈">技术栈</a> •
-  <a href="#入门指南">入门指南</a> •
-  <a href="#部署">部署</a> •
-  <a href="#项目结构">项目结构</a> •
-  <a href="#贡献">贡献</a> •
-  <a href="#许可证">许可证</a>
-</p>
+## 功能
 
-<p align="right">
-  <a href="README.en.md">English</a>
-</p>
+### 用户侧
 
----
+- 对话：多会话、流式输出、模型切换、Markdown / 代码高亮
+- 三种连接模式
+  - 免登录：本地直连任意 OpenAI 兼容服务，自配 Base URL 与 Key
+  - sub2api：登录 sub2api，拉取并切换 Key，按 Key 启停模型
+  - Pika 云端：登录后同步云端模型与额度，统一走 `/v1` 网关计费
+- 生图与视频：OpenAI 兼容生图、MiniMax / Grok 异步视频任务，任务进度由 Cron 推进
+- 工作空间：上传文件、解压 zip、从 GitHub 归档导入、浏览与下载
+- Skills / Rules / MCP / SkillHub：启用的规则与技能注入 system prompt，MCP 工具参与对话
+- 工作台：笔记、任务、记忆、自动化（Cron）
+- Agent 团队：多角色拆解目标、并行执行、记录运行结果与费用
+- 充值：套餐购买、自定义金额、兑换码、订单记录；管理员可手动确认到账
+- 主题（浅色/深色/跟随系统）与中英文切换
 
-<p align="center">
-  <a href="https://chat.antonai.com" target="_blank"><strong>🔥 在线体验Demo</strong></a>
-</p>
+### 管理侧
 
-<div align="center">
-  <p><strong>扫码登录功能</strong></p>
-  <img src="docs/signin.png" alt="OpenChat 登录界面" width="600"/>
-  
-  <p><strong>安卓应用</strong></p>
-  <img src="docs/app.png" alt="OpenChat 安卓应用" width="400"/>
-  
-  <p><strong>智能搜索功能</strong></p>
-  <img src="docs/search.png" alt="OpenChat 搜索功能" width="800"/>
-</div>
-
-## ✨ 为什么选择 OpenChat？
-
-OpenChat 不只是另一个 AI 聊天应用。它采用现代技术栈构建，提供全方位的 AI 对话体验：
-
-- 💪 **全栈TypeScript** - 前后端类型安全，提高开发效率
-- 🚀 **极速部署** - 基于Cloudflare Workers，一键全球部署
-- 🔄 **全平台无缝同步** - 网页、手机、电脑三端数据实时同步，随时随地无缝切换，继续您的对话
-- 📦 **完整包装** - 开箱即用的完整功能，无需额外配置
-- 🧩 **高度可扩展** - 易于添加新模型和功能的模块化设计
-
-## 功能特点
-
-- 🤖 **AI驱动交互**: 集成OpenAI GPT-4进行自然语言对话
-- 🎨 **文本生成图像**: 支持Flux AI模型进行文生图
-- 🔍 **网络搜索功能**: 集成Brave Web搜索功能
-- 📱 **多平台支持**: 同时支持Web浏览器和原生应用(通过Tauri)
-- 📊 **现代数据库架构**: 使用PostgreSQL与Drizzle ORM和Cloudflare Hyperdrive优化
-- 🔒 **类型安全API通信**: 使用Connect RPC和Protocol Buffers
-- 📷 **扫码登录**: 支持在Tauri客户端应用中通过扫描二维码登录
-- 🖼️ **图像存储**: 使用Cloudflare R2高效存储图像
-- ⚡ **实时响应**: 使用现代React组件构建快速响应的界面
-- 📲 **三端同步**: 网页、手机和电脑之间无缝切换和实时同步所有聊天记录
+- 仪表盘统计、用户管理、余额调整、分组倍率
+- 上游渠道 CRUD 与连通性测试、模型与价格 CRUD
+- 套餐、兑换码、用量日志、站点设置
+- 支付订单查看与手动确认；支持易支付（zpay）与 NowPayments 回调
 
 ## 技术栈
 
-### 前端
-- **框架**: React与React Router
-- **UI库**: Chakra UI
-- **客户端支持**: Tauri
+| 层 | 选型 |
+| --- | --- |
+| 前端 | React 19、React Router 7、Chakra UI v3、TanStack Query、zustand |
+| 客户端 | Tauri 2（Windows / macOS / Linux / Android / iOS） |
+| 后端 | Cloudflare Workers、Hono、REST + SSE |
+| 数据 | Kysely 双驱动：D1（默认）/ PostgreSQL |
+| 存储 | R2，或任意 S3 兼容对象存储（aws4fetch） |
+| 鉴权 | JWT（短期 access + refresh），用户 API Key 仅存 SHA-256 |
+| 计费 | 金额统一用「微元」整数（1 元 = 1,000,000） |
 
-### 后端
-- **无服务器**: Cloudflare Workers (Node.js和Golang后端实现正在开发中)
-- **API**: Connect RPC与Protocol Buffers
-- **类型生成**: buf
+## 目录
 
-### 数据库
-- **数据库**: Neon (PostgreSQL)
-- **ORM**: Drizzle ORM
-- **连接优化**: Cloudflare Hyperdrive
-
-### 开发工具
-- **Monorepo管理**: pnpm workspaces
-- **代码格式化**: Biome
-- **部署**: Cloudflare
-
-## 入门指南
-
-### 环境要求
-
-- [Node.js](https://nodejs.org/) (v18或更高)
-- [pnpm](https://pnpm.io/)
-- [Wrangler CLI](https://developers.cloudflare.com/workers/cli-wrangler/install-update/)
-- [buf CLI](https://buf.build/docs/installation)
-
-### 安装
-
-1. 克隆仓库:
-   ```bash
-   git clone https://github.com/akazwz/openchat-monorepo.git
-   cd openchat-monorepo
-   ```
-
-2. 安装依赖:
-   ```bash
-   pnpm install
-   ```
-
-3. 设置环境变量:
-   ```bash
-   # 基于示例创建环境文件
-   cp packages/workers/.dev.vars.example packages/workers/.dev.vars
-   cp packages/frontend/.env.example packages/frontend/.env
-   ```
-
-4. 生成Protocol Buffer类型:
-   ```bash
-   pnpm gen
-   ```
-
-### 开发
-
-启动开发服务器:
-```bash
-pnpm dev
+```
+packages/
+  workers/    # Hono Worker：/api/*、/v1/*、Cron
+  frontend/   # React Router SPA + Tauri 外壳
+docs/         # 截图与说明
 ```
 
-这将同时启动前端和Cloudflare Worker的开发模式。
+## 本地开发
+
+要求：Node.js 22、pnpm 10、Rust（仅桌面端）、Wrangler 登录（仅部署）。
+
+```bash
+pnpm install
+pnpm dev:workers     # http://127.0.0.1:8787
+pnpm dev:frontend    # http://localhost:5173
+```
+
+首次启动 Worker 前应用本地迁移：
+
+```bash
+pnpm --filter workers db:migrate:local
+```
+
+注册的第一个用户（或 `ADMIN_EMAIL` 对应邮箱）会自动成为管理员。
+
+### 环境变量
+
+在 `packages/workers/.dev.vars`（本地）或 `wrangler secret put`（线上）配置：
+
+| 变量 | 说明 |
+| --- | --- |
+| `JWT_SECRET` | 必填，JWT 签名密钥 |
+| `ENCRYPTION_KEY` | 建议填写，64 位 hex，用于加密上游渠道 Key |
+| `ADMIN_EMAIL` | 可选，首个管理员邮箱 |
+| `CORS_ORIGINS` | 可选，逗号分隔的允许来源 |
+| `STORAGE_DRIVER` | `d1`（默认）或 `postgres` |
+| `DATABASE_URL` | PostgreSQL 直连串（`STORAGE_DRIVER=postgres` 时） |
+| `STORAGE_BACKEND` | `r2`（默认）或 `s3` |
+| `S3_ENDPOINT` / `S3_REGION` / `S3_BUCKET` / `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY` / `S3_PUBLIC_URL` | S3 兼容存储配置 |
+| `PAYMENT_PUBLIC_URL` | 支付回调使用的公网地址 |
+| `ZPAY_PID` / `ZPAY_KEY` / `ZPAY_GATEWAY` | 易支付商户配置，网关默认 `https://zpayz.cn/submit.php` |
+| `NOWPAYMENTS_API_KEY` / `NOWPAYMENTS_IPN_SECRET` | NowPayments 配置 |
+| `PLUNK_API_KEY` / `MAIL_FROM` | 邮件验证码 |
+| `BRAVE_API_KEY` | 联网搜索 |
+| `BROWSER_URL` | 可选，外部浏览器渲染服务 |
+
+## 测试与类型检查
+
+```bash
+pnpm typecheck   # workers + frontend
+pnpm test        # vitest（计费、加密、MD5、易支付签名）
+```
 
 ## 部署
 
-将应用部署到Cloudflare:
+1. 构建前端：`pnpm build:frontend`
+2. 应用远端迁移：`pnpm --filter workers db:migrate:remote`
+3. 配置 secrets：`cd packages/workers && npx wrangler secret put JWT_SECRET`（其余变量同理）
+4. 部署：`pnpm --filter workers deploy`
+
+`/api/*` 与 `/v1/*` 由 Worker 处理，其余路径回退到静态资源。
+
+## 客户端打包
+
 ```bash
-pnpm fly
+cd packages/frontend
+pnpm tauri build          # 当前平台
+pnpm tauri android build  # Android（需 Android SDK/NDK）
+pnpm tauri ios build      # iOS（需 Xcode 与签名）
 ```
 
-## 项目结构
+GitHub Actions：
 
-```
-├── packages
-│   ├── frontend         # React前端应用
-│   ├── workers          # Cloudflare Workers后端服务
-│   ├── nodejs           # Node.js后端实现
-│   └── golang           # Golang后端实现
-├── proto                # Protocol Buffer定义
-```
+- `.github/workflows/ci.yml`：类型检查与单元测试
+- `.github/workflows/release.yml`：打 `v*` 标签后构建 macOS（arm64/x64）、Linux、Windows 安装包并创建草稿 Release
 
-## 下载
+移动端安装包需在具备签名证书的环境构建，或使用 Tauri 官方移动端流水线补充签名配置。
 
-- [Android APK 安装包](https://cdn.bytepacker.com/05eb5d86-a1a1-4076-bf63-5dd810288e25/app-universal-release.apk)
-- [Mac (Apple Silicon) DMG 安装包](https://cdn.bytepacker.com/2f02716a-d9bf-43db-b511-4fd0fd810813/openchat_0.1.0_aarch64.dmg)
+## 主要 API
 
-## 贡献
+| 前缀 | 说明 |
+| --- | --- |
+| `/api/auth` | 注册、邮箱验证码、密码/验证码登录、刷新、扫码登录 |
+| `/api/user` | 资料、余额、用量、订阅、兑换、模型、API Key |
+| `/api/chat` | 会话 CRUD 与 SSE 流式对话（含 MCP 工具循环） |
+| `/api/agents` | Agent 团队 CRUD、运行、运行记录 |
+| `/api/payments` | 套餐、下单、订单、易支付/NowPayments 回调、管理员确认 |
+| `/api/media` | 生图、视频任务、媒体库 |
+| `/api/skills` | Skills / Rules / MCP / SkillHub |
+| `/api/workspaces` | 工作空间与文件 |
+| `/api/notes` `/api/tasks` `/api/memories` `/api/automations` | 工作台 |
+| `/api/admin` | 管理后台 |
+| `/v1` | OpenAI 兼容网关（`sk-pika-` Key 鉴权） |
 
-欢迎贡献！请随时提交Pull Request。
+## 安全说明
 
-1. Fork仓库
-2. 创建你的特性分支 (`git checkout -b feature/amazing-feature`)
-3. 提交你的更改 (`git commit -m '添加一些很棒的特性'`)
-4. 推送到分支 (`git push origin feature/amazing-feature`)
-5. 开启一个Pull Request
-
-## 许可证
-
-我们还在考虑使用哪种开源许可证，敬请期待！如果您有任何建议或想法，欢迎分享。
-
----
-[![Powered by DartNode](https://dartnode.com/branding/DN-Open-Source-sm.png)](https://dartnode.com "Powered by DartNode - Free VPS for Open Source")
-## ⚠️ 警告
-
-**此项目目前正在积极开发中。** 功能可能会发生变化，API可能不稳定，并且可能存在错误。在生产环境中使用需自行承担风险。
-
----
+- 上游渠道 Key 使用 AES-GCM 加密存储；用户 API Key 只存哈希与前缀
+- 支付回调校验签名与金额，订单发放幂等
+- 云端与客户端的工作空间默认只做文件存储与浏览，不执行用户命令

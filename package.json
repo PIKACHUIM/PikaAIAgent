@@ -1,5 +1,5 @@
 {
-	"name": "openchat",
+	"name": "pika-ai",
 	"private": true,
 	"scripts": {
 		"dev:frontend": "pnpm --filter frontend dev",
@@ -9,7 +9,9 @@
 		"format:workers": "biome format --write packages/workers",
 		"format": "biome format --write .",
 		"build:frontend": "pnpm --filter frontend build",
-		"fly": "pnpm --filter frontend build && pnpm --filter workers run deploy"
+		"fly": "pnpm --filter frontend build && pnpm --filter workers run deploy",
+		"typecheck": "pnpm --filter workers typecheck && pnpm --filter frontend typecheck",
+		"test": "pnpm --filter workers test"
 	},
 	"devDependencies": {
 		"@biomejs/biome": "^1.9.4",

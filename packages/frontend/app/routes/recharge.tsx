@@ -15,6 +15,7 @@ import { Link } from "react-router";
 import { api } from "~/client";
 import { useAuthStore } from "~/stores/auth";
 import { toaster } from "~/components/ui/toaster";
+import { useT } from "~/lib/i18n";
 
 function yuan(micros: number) {
 	return `¥${(micros / 1_000_000).toFixed(2)}`;
@@ -29,6 +30,7 @@ function statusColor(status: string) {
 
 export default function Recharge() {
 	const user = useAuthStore((s) => s.user);
+	const t = useT();
 	const [redeemCode, setRedeemCode] = useState("");
 	const qc = useQueryClient();
 	const { data: config } = useQuery({
@@ -59,18 +61,18 @@ export default function Recharge() {
 	}
 
 	const availableProviders = [
-		{ key: "manual", label: "人工确认" },
-		...(config?.providers.nowpayments ? [{ key: "nowpayments", label: "加密货币" }] : []),
-		...(config?.providers.zpay ? [{ key: "zpay", label: "支付宝" }] : []),
+		{ key: "manual", label: t("recharge.providerManual") },
+		...(config?.providers.nowpayments ? [{ key: "nowpayments", label: t("recharge.providerCrypto") }] : []),
+		...(config?.providers.zpay ? [{ key: "zpay", label: t("recharge.providerAlipay") }] : []),
 	];
 
 	return (
 		<VStack align="stretch" gap={5} p={{ base: 4, md: 8 }} maxW="6xl" mx="auto">
 			<HStack justify="space-between">
-				<Heading size="lg">充值中心</Heading>
+				<Heading size="lg">{t("recharge.title")}</Heading>
 				<Link to="/">
 					<Button size="sm" variant="ghost">
-						返回对话
+						{t("agents.back")}
 					</Button>
 				</Link>
 			</HStack>
@@ -79,7 +81,7 @@ export default function Recharge() {
 				<HStack justify="space-between" flexWrap="wrap" gap={3}>
 					<VStack align="start" gap={0}>
 						<Text fontSize="sm" color="fg.muted">
-							当前余额
+							{t("recharge.balance")}
 						</Text>
 						<Text fontSize="3xl" fontWeight="bold">
 							{yuan(user.balanceMicros)}
@@ -87,13 +89,13 @@ export default function Recharge() {
 					</VStack>
 					<VStack align="end" gap={1}>
 						<Text fontSize="sm" color="fg.muted">
-							兑换码
+							{t("recharge.redeem")}
 						</Text>
 						<HStack>
 							<Input
 								size="sm"
 								w="200px"
-								placeholder="输入兑换码"
+								placeholder={t("recharge.redeemPlaceholder")}
 								value={redeemCode}
 								onChange={(e) => setRedeemCode(e.target.value)}
 							/>
@@ -102,7 +104,7 @@ export default function Recharge() {
 								disabled={!redeemCode.trim() || redeem.isPending}
 								onClick={() => redeem.mutate()}
 							>
-								兑换
+								{t("recharge.redeemAction")}
 							</Button>
 						</HStack>
 					</VStack>
@@ -113,7 +115,7 @@ export default function Recharge() {
 
 			<Box borderWidth={1} rounded="2xl" p={4}>
 				<HStack justify="space-between" mb={3} flexWrap="wrap" gap={2}>
-					<Text fontWeight="semibold">自定义金额</Text>
+					<Text fontWeight="semibold">{t("recharge.custom")}</Text>
 					<HStack gap={1}>
 						{availableProviders.map((p) => (
 							<Button
@@ -132,7 +134,7 @@ export default function Recharge() {
 
 			<Box borderWidth={1} rounded="2xl" p={4}>
 				<Text fontWeight="semibold" mb={3}>
-					订单记录
+				{t("recharge.orders")}
 				</Text>
 				<OrderList />
 			</Box>
@@ -144,6 +146,7 @@ export default function Recharge() {
 
 function PlanGrid({ provider }: { provider: string }) {
 	const qc = useQueryClient();
+	const t = useT();
 	const { data } = useQuery({ queryKey: ["payment-plans"], queryFn: api.payments.plans });
 	const buy = useMutation({
 		mutationFn: (planId: string) =>
@@ -160,7 +163,7 @@ function PlanGrid({ provider }: { provider: string }) {
 	});
 	return (
 		<VStack align="stretch" gap={3}>
-			<Text fontWeight="semibold">套餐</Text>
+			<Text fontWeight="semibold">{t("recharge.plans")}</Text>
 			<SimpleGrid columns={{ base: 1, md: 3 }} gap={3}>
 				{(data?.plans ?? []).map((plan) => (
 					<Box key={plan.id} borderWidth={1} rounded="2xl" p={4}>
@@ -169,7 +172,7 @@ function PlanGrid({ provider }: { provider: string }) {
 							{yuan(plan.price_micros)}
 						</Text>
 						<Text fontSize="xs" color="fg.muted">
-							{plan.period_days > 0 ? `${plan.period_days} 天` : "永久"} · 含额度{" "}
+							{plan.period_days > 0 ? `${plan.period_days} ${t("common.days")}` : t("common.permanent")} ·{" "}
 							{yuan(plan.included_quota_micros)}
 						</Text>
 						<Button
@@ -180,14 +183,14 @@ function PlanGrid({ provider }: { provider: string }) {
 							disabled={buy.isPending}
 							onClick={() => buy.mutate(plan.id)}
 						>
-							购买
+							{t("recharge.buy")}
 						</Button>
 					</Box>
 				))}
 			</SimpleGrid>
 			{!data?.plans?.length && (
 				<Text fontSize="sm" color="fg.muted">
-					暂无套餐，请联系管理员配置。
+					{t("recharge.noPlans")}
 				</Text>
 			)}
 		</VStack>
@@ -196,6 +199,7 @@ function PlanGrid({ provider }: { provider: string }) {
 
 function CustomAmount({ provider }: { provider: string }) {
 	const qc = useQueryClient();
+	const t = useT();
 	const [amount, setAmount] = useState("10");
 	const create = useMutation({
 		mutationFn: () =>
@@ -224,19 +228,20 @@ function CustomAmount({ provider }: { provider: string }) {
 				value={amount}
 				onChange={(e) => setAmount(e.target.value)}
 			/>
-			<Text fontSize="sm">元</Text>
+			<Text fontSize="sm">{t("common.yuan")}</Text>
 			<Button
 				size="sm"
 				disabled={!Number.isFinite(value) || value <= 0 || create.isPending}
 				onClick={() => create.mutate()}
 			>
-				创建订单
+				{t("recharge.createOrder")}
 			</Button>
 		</HStack>
 	);
 }
 
 function OrderList() {
+	const t = useT();
 	const { data } = useQuery({ queryKey: ["payment-orders"], queryFn: api.payments.orders });
 	return (
 		<VStack align="stretch" gap={2}>
@@ -255,14 +260,14 @@ function OrderList() {
 							variant="outline"
 							onClick={() => window.open(o.pay_url!, "_blank", "noopener")}
 						>
-							去支付
+							{t("recharge.pay")}
 						</Button>
 					)}
 				</HStack>
 			))}
 			{!data?.orders?.length && (
 				<Text fontSize="sm" color="fg.muted">
-					暂无订单。
+					{t("recharge.noOrders")}
 				</Text>
 			)}
 		</VStack>
@@ -271,6 +276,7 @@ function OrderList() {
 
 function AdminOrders() {
 	const qc = useQueryClient();
+	const t = useT();
 	const { data } = useQuery({
 		queryKey: ["admin-payment-orders"],
 		queryFn: api.payments.adminOrders,
@@ -286,7 +292,7 @@ function AdminOrders() {
 	return (
 		<Box borderWidth={1} rounded="2xl" p={4}>
 			<Text fontWeight="semibold" mb={3}>
-				全部订单（管理员）
+				{t("recharge.adminOrders")}
 			</Text>
 			<VStack align="stretch" gap={2}>
 				{(data?.orders ?? []).map((o) => (
@@ -305,14 +311,14 @@ function AdminOrders() {
 								disabled={markPaid.isPending}
 								onClick={() => markPaid.mutate(o.id)}
 							>
-								确认到账
+								{t("recharge.confirmPaid")}
 							</Button>
 						)}
 					</HStack>
 				))}
 				{!data?.orders?.length && (
 					<Text fontSize="sm" color="fg.muted">
-						暂无订单。
+						{t("recharge.noOrders")}
 					</Text>
 				)}
 			</VStack>
