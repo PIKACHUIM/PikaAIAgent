@@ -40,8 +40,16 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p ci-artifacts/macos
-          cp packages/frontend/src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg ci-artifacts/macos/ 2>/dev/null || true
-          cp packages/frontend/src-tauri/target/x86_64-apple-darwin/release/bundle/dmg/*.dmg ci-artifacts/macos/ 2>/dev/null || true
+          find packages/frontend/src-tauri/target -path "*/release/bundle/dmg/*.dmg" -type f -print > dmgs.txt
+          cat dmgs.txt
+          if [ ! -s dmgs.txt ]; then
+            echo "no dmg found"
+            find packages/frontend/src-tauri/target -maxdepth 5 -name "*.dmg" -print | head -20
+            exit 1
+          fi
+          while IFS= read -r dmg; do
+            cp "$dmg" ci-artifacts/macos/
+          done < dmgs.txt
           ls -la ci-artifacts/macos
           git config user.name "pika-ci"
           git config user.email "ci@pika.ai"
@@ -79,10 +87,17 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p ci-artifacts/ios
-          while IFS= read -r -d '' app; do
+          find packages/frontend/src-tauri/gen/apple -name "*.app" -type d -prune -print > apps.txt
+          cat apps.txt
+          if [ ! -s apps.txt ]; then
+            echo "no .app found under gen/apple"
+            find packages/frontend/src-tauri/gen/apple -maxdepth 4 -print | head -50
+            exit 1
+          fi
+          while IFS= read -r app; do
             name=$(basename "$app" | tr ' ' '-')
             ditto -c -k --sequesterRsrc --keepParent "$app" "ci-artifacts/ios/${name}.zip"
-          done < <(find packages/frontend/src-tauri/gen/apple/build -name "*.app" -type d -print0)
+          done < apps.txt
           ls -la ci-artifacts/ios
           git config user.name "pika-ci"
           git config user.email "ci@pika.ai"
