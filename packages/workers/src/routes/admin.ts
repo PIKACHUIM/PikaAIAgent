@@ -135,6 +135,7 @@ adminRoutes.post("/channels", async (c) => {
 		supported_models: JSON.stringify(body.supported_models ?? []),
 		error_message: null,
 		tested_at: null,
+		cooldown_until: null,
 	});
 	return c.json({ channel: { ...channel, api_key_encrypted: "***" } });
 });

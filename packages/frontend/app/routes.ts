@@ -21,4 +21,6 @@ export default [
 	route("skills", "routes/skills.tsx"),
 	route("workspaces", "routes/workspaces.tsx"),
 	route("workbench", "routes/workbench.tsx"),
+	route("agents", "routes/agents.tsx"),
+	route("recharge", "routes/recharge.tsx"),
 ] satisfies RouteConfig;

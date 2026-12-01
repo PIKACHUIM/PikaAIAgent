@@ -7,6 +7,7 @@ import { getDb } from "./db";
 import { Repo } from "./db/repo";
 import type { AppEnv } from "./env";
 import { processPendingJobs } from "./services/media-jobs";
+import { runRoutines } from "./services/routines";
 
 export default {
 	fetch: app.fetch,
@@ -19,6 +20,7 @@ export default {
 				await r.verificationCodes.deleteExpired();
 				await r.qrLogins.deleteExpired();
 				await processPendingJobs(env);
+				await runRoutines(env);
 			})().catch((err) => console.error("[Cron]", err)),
 		);
 	},

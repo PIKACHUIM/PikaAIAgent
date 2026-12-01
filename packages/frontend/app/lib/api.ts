@@ -486,6 +486,53 @@ export const api = {
 			request<{ ok: boolean }>(`/api/automations/${id}`, { method: "DELETE" }),
 	},
 
+	// Agent 团队
+	agents: {
+		teams: () =>
+			request<{ teams: AgentTeamRow[]; default_roles: TeamRole[] }>("/api/agents/teams"),
+		createTeam: (data: { name: string; description?: string; roles?: TeamRole[] }) =>
+			request<{ team: AgentTeamRow }>("/api/agents/teams", {
+				method: "POST",
+				body: JSON.stringify(data),
+			}),
+		updateTeam: (id: string, data: Record<string, unknown>) =>
+			request<{ team: AgentTeamRow }>(`/api/agents/teams/${id}`, {
+				method: "PATCH",
+				body: JSON.stringify(data),
+			}),
+		removeTeam: (id: string) =>
+			request<{ ok: boolean }>(`/api/agents/teams/${id}`, { method: "DELETE" }),
+		run: (id: string, data: { goal: string; model: string }) =>
+			request<{ run: AgentRunRow }>(`/api/agents/teams/${id}/run`, {
+				method: "POST",
+				body: JSON.stringify(data),
+			}),
+		runs: () => request<{ runs: AgentRunRow[] }>("/api/agents/runs"),
+		runDetail: (id: string) => request<{ run: AgentRunRow }>(`/api/agents/runs/${id}`),
+	},
+
+	// 支付 / 充值
+	payments: {
+		plans: () => request<{ plans: ApiPlan[] }>("/api/payments/plans"),
+		config: () =>
+			request<{
+				providers: { manual: boolean; nowpayments: boolean; zpay: boolean };
+				order_prefix: string;
+			}>("/api/payments/config"),
+		createOrder: (data: { plan_id?: string; amount_micros?: number; provider?: string }) =>
+			request<{ order: PaymentOrderRow }>("/api/payments/orders", {
+				method: "POST",
+				body: JSON.stringify(data),
+			}),
+		orders: () => request<{ orders: PaymentOrderRow[] }>("/api/payments/orders"),
+		adminOrders: () => request<{ orders: PaymentOrderRow[] }>("/api/payments/admin/orders"),
+		markPaid: (id: string) =>
+			request<{ order: PaymentOrderRow }>(`/api/payments/admin/orders/${id}/paid`, {
+				method: "POST",
+				body: "{}",
+			}),
+	},
+
 	// 管理端
 	admin: {
 		stats: () => request<AdminStats>("/api/admin/stats"),
@@ -879,4 +926,50 @@ export interface AutomationRow {
 	enabled: number;
 	last_run_at: string | null;
 	created_at: string;
+}
+
+export interface TeamRole {
+	name: string;
+	prompt: string;
+}
+
+export interface AgentTeamRow {
+	id: string;
+	user_id: string;
+	name: string;
+	description: string | null;
+	roles: string;
+	created_at: string;
+	updated_at: string;
+}
+
+export interface AgentRunRow {
+	id: string;
+	team_id: string;
+	user_id: string;
+	goal: string;
+	model: string;
+	status: "pending" | "running" | "succeeded" | "failed";
+	plan: string | null;
+	result: string | null;
+	error_message: string | null;
+	cost_micros: number;
+	created_at: string;
+	updated_at: string;
+}
+
+export interface PaymentOrderRow {
+	id: string;
+	user_id: string;
+	provider: string;
+	amount_micros: number;
+	currency: string;
+	status: "pending" | "paid" | "expired" | "failed";
+	external_id: string | null;
+	pay_url: string | null;
+	plan_id: string | null;
+	payload: string | null;
+	paid_at: string | null;
+	created_at: string;
+	updated_at: string;
 }

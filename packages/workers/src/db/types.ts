@@ -97,6 +97,7 @@ export interface Channel {
 	supported_models: string;
 	error_message: string | null;
 	tested_at: string | null;
+	cooldown_until: string | null;
 	created_at: string;
 	updated_at: string;
 }
@@ -316,6 +317,47 @@ export interface Automation {
 	updated_at: string;
 }
 
+export interface AgentTeam {
+	id: string;
+	user_id: string;
+	name: string;
+	description: string;
+	roles: string;
+	created_at: string;
+	updated_at: string;
+}
+
+export interface AgentRun {
+	id: string;
+	team_id: string;
+	user_id: string;
+	goal: string;
+	model: string;
+	status: "running" | "succeeded" | "failed";
+	plan: string | null;
+	result: string | null;
+	error_message: string | null;
+	cost_micros: number;
+	created_at: string;
+	updated_at: string;
+}
+
+export interface PaymentOrder {
+	id: string;
+	user_id: string;
+	provider: string;
+	amount_micros: number;
+	currency: string;
+	status: "pending" | "paid" | "expired" | "failed";
+	external_id: string | null;
+	pay_url: string | null;
+	plan_id: string | null;
+	payload: string | null;
+	paid_at: string | null;
+	created_at: string;
+	updated_at: string;
+}
+
 export interface Setting {
 	key: string;
 	value: string;
@@ -355,5 +397,8 @@ export interface Database {
 	tasks: Task;
 	memories: Memory;
 	automations: Automation;
+	agent_teams: AgentTeam;
+	agent_runs: AgentRun;
+	payment_orders: PaymentOrder;
 	schema_migrations: SchemaMigration;
 }

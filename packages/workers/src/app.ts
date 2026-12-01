@@ -16,6 +16,8 @@ import { gatewayRoutes } from "./routes/gateway";
 import { mediaRoutes } from "./routes/media";
 import { skillsRoutes } from "./routes/skills";
 import { workspaceRoutes } from "./routes/workspaces";
+import { agentRoutes } from "./routes/agents";
+import { paymentRoutes } from "./routes/payments";
 import {
 	automationsRoutes,
 	memoriesRoutes,
@@ -88,6 +90,8 @@ app.route("/api/files", fileRoutes);
 app.route("/api/media", mediaRoutes);
 app.route("/api/skills", skillsRoutes);
 app.route("/api/workspaces", workspaceRoutes);
+app.route("/api/agents", agentRoutes);
+app.route("/api/payments", paymentRoutes);
 app.route("/api/notes", notesRoutes);
 app.route("/api/tasks", tasksRoutes);
 app.route("/api/memories", memoriesRoutes);

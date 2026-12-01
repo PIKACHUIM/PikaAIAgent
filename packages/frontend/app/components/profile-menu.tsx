@@ -118,6 +118,22 @@ export function ProfileMenu() {
 						<Text>技能与扩展</Text>
 					</MenuItem>
 					<MenuItem
+						value="agents"
+						rounded="xl"
+						onClick={() => navigate("/agents")}
+					>
+						<Icon as={LuListTodo} />
+						<Text>Agent 团队</Text>
+					</MenuItem>
+					<MenuItem
+						value="recharge"
+						rounded="xl"
+						onClick={() => navigate("/recharge")}
+					>
+						<Icon as={LuSettings} />
+						<Text>充值中心</Text>
+					</MenuItem>
+					<MenuItem
 						value="media"
 						rounded="xl"
 						onClick={() => navigate("/media")}

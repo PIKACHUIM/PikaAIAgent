@@ -31,8 +31,29 @@ export async function resolveUpstream(
 	if (!model) throw notFound(`模型 ${modelName} 不存在`);
 	if (!model.enabled) throw new ApiError(403, "model_disabled", `模型 ${modelName} 已停用`);
 
-	const channels = await r.channels.listActive();
-	const candidates = channels.filter((ch) => {
+	const candidates = await listCandidates(env, modelName);
+	if (candidates.length === 0) {
+		throw new ApiError(503, "no_channel", `模型 ${modelName} 暂无可用的上游渠道`);
+	}
+	const apiKey = await decryptSecret(candidates[0].channel.api_key_encrypted, env.ENCRYPTION_KEY);
+	return { ...candidates[0], apiKey };
+}
+
+/** 可用渠道候选（过滤冷却中的渠道，model 专属渠道优先） */
+export async function listCandidates(
+	env: AppEnv,
+	modelName: string,
+): Promise<Array<{ channel: Channel; model: Model; baseUrl: string }>> {
+	const r = repo(env);
+	const model = await r.models.findByName(modelName);
+	if (!model) throw notFound(`模型 ${modelName} 不存在`);
+	if (!model.enabled) throw new ApiError(403, "model_disabled", `模型 ${modelName} 已停用`);
+
+	const nowIso = new Date().toISOString();
+	const channels = (await r.channels.listActive()).filter(
+		(ch) => !ch.cooldown_until || ch.cooldown_until < nowIso,
+	);
+	const matched = channels.filter((ch) => {
 		if (ch.id === model.channel_id) return true;
 		try {
 			const supported = JSON.parse(ch.supported_models) as string[];
@@ -41,13 +62,19 @@ export async function resolveUpstream(
 			return false;
 		}
 	});
-	if (candidates.length === 0) {
-		throw new ApiError(503, "no_channel", `模型 ${modelName} 暂无可用的上游渠道`);
-	}
+	return matched
+		.sort((a, b) => (a.id === model.channel_id ? -1 : b.id === model.channel_id ? 1 : 0))
+		.map((channel) => ({ channel, model, baseUrl: channel.base_url }));
+}
 
-	const channel = candidates[0];
-	const apiKey = await decryptSecret(channel.api_key_encrypted, env.ENCRYPTION_KEY);
-	return { channel, model, apiKey, baseUrl: channel.base_url };
+/** 上游限流/故障时把渠道冷却一段时间 */
+export async function markChannelCooldown(
+	env: AppEnv,
+	channelId: string,
+	seconds = 60,
+): Promise<void> {
+	const until = new Date(Date.now() + seconds * 1000).toISOString();
+	await repo(env).channels.setCooldown(channelId, until);
 }
 
 export interface UpstreamCallOptions {

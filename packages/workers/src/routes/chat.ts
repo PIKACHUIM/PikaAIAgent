@@ -7,6 +7,8 @@ import type { HonoApp } from "../types/hono";
 import { repo, requireAuth } from "../middleware/auth";
 import { badRequest, forbidden, notFound, unauthorized } from "../lib/api-error";
 import { callUpstream, resolveUpstream, toUpstreamError } from "../services/upstream";
+import { collectMcpTools } from "../services/mcp-client";
+import { runToolChat } from "../services/tool-chat";
 import {
 	assertCanSpend,
 	chargeUsage,
@@ -172,6 +174,73 @@ chatRoutes.post("/completions", async (c) => {
 	];
 
 	const start = Date.now();
+	// 有 MCP 工具时走工具调用循环（非流式），结果再以 SSE 返回
+	const mcpTools = await collectMcpTools(c.env, user.id);
+	if (mcpTools.length > 0) {
+		const result = await runToolChat(c.env, body.model, upstreamMessages, mcpTools);
+		const usageInfo = {
+			prompt_tokens: result.promptTokens,
+			completion_tokens: result.completionTokens,
+		};
+		const saved = await r.messages.create({
+			user_id: user.id,
+			conversation_id: conv.id,
+			role: "assistant",
+			message: result.text,
+			model: body.model,
+			usage: JSON.stringify(usageInfo),
+		});
+		await r.conversations.touch(conv.id);
+		const modelInfo = await r.models.findByName(body.model);
+		let cost = 0;
+		if (modelInfo) {
+			cost = computeCostMicros(modelInfo, multiplier, {
+				promptTokens: result.promptTokens,
+				completionTokens: result.completionTokens,
+			});
+			await chargeUsage(c.env, user, {
+				model: modelInfo,
+				channelId: modelInfo.channel_id,
+				promptTokens: result.promptTokens,
+				completionTokens: result.completionTokens,
+				costMicros: cost,
+				apiKeyId: c.get("apiKeyId"),
+				requestDurationMs: Date.now() - start,
+			}).catch((err) => console.error("[Billing] 工具对话结算失败", err));
+		}
+		const encoder = new TextEncoder();
+		const payload = new ReadableStream<Uint8Array>({
+			start(controller) {
+				controller.enqueue(
+					encoder.encode(
+						`data: ${JSON.stringify({ type: "delta", text: result.text })}\n\n`,
+					),
+				);
+				controller.enqueue(
+					encoder.encode(
+						`data: ${JSON.stringify({
+							type: "done",
+							conversation_id: conv.id,
+							message_id: saved.id,
+							usage: usageInfo,
+							cost_micros: cost,
+							tool_calls: result.toolCalls.map((t) => t.name),
+						})}\n\n`,
+					),
+				);
+				controller.close();
+			},
+		});
+		return new Response(payload, {
+			headers: {
+				"content-type": "text/event-stream; charset=utf-8",
+				"cache-control": "no-cache",
+				connection: "keep-alive",
+				"x-conversation-id": conv.id,
+			},
+		});
+	}
+
 	const upstreamRes = await callUpstream({
 		baseUrl: upstream.baseUrl,
 		apiKey: upstream.apiKey,

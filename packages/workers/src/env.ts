@@ -38,6 +38,14 @@ export interface AppEnv {
 	// SkillHub 索引地址（JSON 数组）
 	SKILLHUB_INDEX?: string;
 
+	// 支付
+	PAYMENT_PUBLIC_URL?: string;
+	NOWPAYMENTS_API_KEY?: string;
+	NOWPAYMENTS_IPN_SECRET?: string;
+	ZPAY_PID?: string;
+	ZPAY_KEY?: string;
+	ZPAY_GATEWAY?: string;
+
 	// 邮件
 	PLUNK_API_KEY?: string;
 	MAIL_FROM?: string;

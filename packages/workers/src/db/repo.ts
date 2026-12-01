@@ -12,10 +12,13 @@ import type {
 	Group,
 	LedgerEntry,
 	Message,
+	AgentRun,
+	AgentTeam,
 	Automation,
 	McpServer,
 	Memory,
 	Note,
+	PaymentOrder,
 	MediaJob,
 	Model,
 	Plan,
@@ -551,6 +554,14 @@ export class Repo {
 
 		delete: async (id: string): Promise<void> => {
 			await this.db.deleteFrom("channels").where("id", "=", id).execute();
+		},
+
+		setCooldown: async (id: string, until: string | null): Promise<void> => {
+			await this.db
+				.updateTable("channels")
+				.set({ cooldown_until: until, updated_at: now() })
+				.where("id", "=", id)
+				.execute();
 		},
 	};
 
@@ -1431,6 +1442,14 @@ export class Repo {
 				.orderBy("created_at", "desc")
 				.execute(),
 
+		listAll: async (): Promise<Automation[]> =>
+			this.db
+				.selectFrom("automations")
+				.selectAll()
+				.where("enabled", "=", 1)
+				.orderBy("created_at", "asc")
+				.execute(),
+
 		create: async (data: {
 			user_id: string;
 			name: string;
@@ -1466,6 +1485,187 @@ export class Repo {
 		delete: async (id: string): Promise<void> => {
 			await this.db.deleteFrom("automations").where("id", "=", id).execute();
 		},
+	};
+
+	/* ------------------------- Agent 团队 / 运行 ------------------------- */
+
+	agentTeams = {
+		list: async (userId: string): Promise<AgentTeam[]> =>
+			this.db
+				.selectFrom("agent_teams")
+				.selectAll()
+				.where("user_id", "=", userId)
+				.orderBy("created_at", "desc")
+				.execute(),
+
+		findById: async (id: string): Promise<AgentTeam | null> =>
+			(await this.db
+				.selectFrom("agent_teams")
+				.selectAll()
+				.where("id", "=", id)
+				.executeTakeFirst()) ?? null,
+
+		create: async (data: {
+			user_id: string;
+			name: string;
+			description?: string;
+			roles: string;
+		}): Promise<AgentTeam> => {
+			const ts = now();
+			return this.db
+				.insertInto("agent_teams")
+				.values({
+					id: uid("team"),
+					user_id: data.user_id,
+					name: data.name,
+					description: data.description ?? "",
+					roles: data.roles,
+					created_at: ts,
+					updated_at: ts,
+				})
+				.returningAll()
+				.executeTakeFirstOrThrow();
+		},
+
+		update: async (id: string, data: Partial<AgentTeam>): Promise<AgentTeam> =>
+			this.db
+				.updateTable("agent_teams")
+				.set({ ...data, updated_at: now() })
+				.where("id", "=", id)
+				.returningAll()
+				.executeTakeFirstOrThrow(),
+
+		delete: async (id: string): Promise<void> => {
+			await this.db.deleteFrom("agent_teams").where("id", "=", id).execute();
+		},
+	};
+
+	agentRuns = {
+		create: async (data: {
+			team_id: string;
+			user_id: string;
+			goal: string;
+			model: string;
+		}): Promise<AgentRun> => {
+			const ts = now();
+			return this.db
+				.insertInto("agent_runs")
+				.values({
+					id: uid("run"),
+					team_id: data.team_id,
+					user_id: data.user_id,
+					goal: data.goal,
+					model: data.model,
+					status: "running",
+					plan: null,
+					result: null,
+					error_message: null,
+					cost_micros: 0,
+					created_at: ts,
+					updated_at: ts,
+				})
+				.returningAll()
+				.executeTakeFirstOrThrow();
+		},
+
+		update: async (id: string, data: Partial<AgentRun>): Promise<AgentRun> =>
+			this.db
+				.updateTable("agent_runs")
+				.set({ ...data, updated_at: now() })
+				.where("id", "=", id)
+				.returningAll()
+				.executeTakeFirstOrThrow(),
+
+		findById: async (id: string): Promise<AgentRun | null> =>
+			(await this.db
+				.selectFrom("agent_runs")
+				.selectAll()
+				.where("id", "=", id)
+				.executeTakeFirst()) ?? null,
+
+		listByUser: async (userId: string, limit = 30): Promise<AgentRun[]> =>
+			this.db
+				.selectFrom("agent_runs")
+				.selectAll()
+				.where("user_id", "=", userId)
+				.orderBy("created_at", "desc")
+				.limit(limit)
+				.execute(),
+	};
+
+	/* ------------------------------ 支付订单 ----------------------------- */
+
+	paymentOrders = {
+		create: async (data: {
+			user_id: string;
+			provider: string;
+			amount_micros: number;
+			currency?: string;
+			plan_id?: string | null;
+			external_id?: string | null;
+			pay_url?: string | null;
+			payload?: string | null;
+		}): Promise<PaymentOrder> => {
+			const ts = now();
+			return this.db
+				.insertInto("payment_orders")
+				.values({
+					id: uid("order"),
+					user_id: data.user_id,
+					provider: data.provider,
+					amount_micros: data.amount_micros,
+					currency: data.currency ?? "CNY",
+					status: "pending",
+					external_id: data.external_id ?? null,
+					pay_url: data.pay_url ?? null,
+					plan_id: data.plan_id ?? null,
+					payload: data.payload ?? null,
+					paid_at: null,
+					created_at: ts,
+					updated_at: ts,
+				})
+				.returningAll()
+				.executeTakeFirstOrThrow();
+		},
+
+		findById: async (id: string): Promise<PaymentOrder | null> =>
+			(await this.db
+				.selectFrom("payment_orders")
+				.selectAll()
+				.where("id", "=", id)
+				.executeTakeFirst()) ?? null,
+
+		findByExternalId: async (externalId: string): Promise<PaymentOrder | null> =>
+			(await this.db
+				.selectFrom("payment_orders")
+				.selectAll()
+				.where("external_id", "=", externalId)
+				.executeTakeFirst()) ?? null,
+
+		listByUser: async (userId: string, limit = 50): Promise<PaymentOrder[]> =>
+			this.db
+				.selectFrom("payment_orders")
+				.selectAll()
+				.where("user_id", "=", userId)
+				.orderBy("created_at", "desc")
+				.limit(limit)
+				.execute(),
+
+		listAll: async (limit = 100): Promise<PaymentOrder[]> =>
+			this.db
+				.selectFrom("payment_orders")
+				.selectAll()
+				.orderBy("created_at", "desc")
+				.limit(limit)
+				.execute(),
+
+		update: async (id: string, data: Partial<PaymentOrder>): Promise<PaymentOrder> =>
+			this.db
+				.updateTable("payment_orders")
+				.set({ ...data, updated_at: now() })
+				.where("id", "=", id)
+				.returningAll()
+				.executeTakeFirstOrThrow(),
 	};
 
 	/* ------------------------------ 系统设置 ----------------------------- */
