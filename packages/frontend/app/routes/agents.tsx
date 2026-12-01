@@ -172,17 +172,31 @@ function RunPanel() {
 	const [teamId, setTeamId] = useState("");
 	const [goal, setGoal] = useState("");
 	const [model, setModel] = useState("");
+	const [plan, setPlan] = useState<Array<{ role: string; task: string }> | null>(null);
 	const effectiveTeam = teamId || teamData?.teams?.[0]?.id || "";
 	const effectiveModel = model || chatModels[0]?.name || "";
 
+	const preview = useMutation({
+		mutationFn: () =>
+			api.agents.plan(effectiveTeam, { goal: goal.trim(), model: effectiveModel }),
+		onSuccess: (res) => setPlan(res.tasks),
+		onError: (err: Error) =>
+			toaster.error({ title: "计划生成失败", description: err.message }),
+	});
+
 	const run = useMutation({
 		mutationFn: () =>
-			api.agents.run(effectiveTeam, { goal: goal.trim(), model: effectiveModel }),
+			api.agents.run(effectiveTeam, {
+				goal: goal.trim(),
+				model: effectiveModel,
+				plan: plan ?? undefined,
+			}),
 		onSuccess: (res) => {
 			toaster.success({
 				title: res.run.status === "failed" ? "运行失败" : "运行完成",
 				description: res.run.error_message ?? undefined,
 			});
+			setPlan(null);
 			qc.invalidateQueries({ queryKey: ["agent-runs"] });
 		},
 		onError: (err: Error) => {
@@ -199,7 +213,10 @@ function RunPanel() {
 			<VStack align="stretch" gap={2}>
 				<select
 					value={effectiveTeam}
-					onChange={(e) => setTeamId(e.target.value)}
+					onChange={(e) => {
+						setTeamId(e.target.value);
+						setPlan(null);
+					}}
 					style={selectStyle}
 				>
 					{(teamData?.teams ?? []).map((t) => (
@@ -210,7 +227,10 @@ function RunPanel() {
 				</select>
 				<select
 					value={effectiveModel}
-					onChange={(e) => setModel(e.target.value)}
+					onChange={(e) => {
+						setModel(e.target.value);
+						setPlan(null);
+					}}
 					style={selectStyle}
 				>
 					{chatModels.map((m) => (
@@ -224,15 +244,47 @@ function RunPanel() {
 					rows={6}
 					placeholder={t("agents.goal")}
 					value={goal}
-					onChange={(e) => setGoal(e.target.value)}
+					onChange={(e) => {
+						setGoal(e.target.value);
+						setPlan(null);
+					}}
 				/>
-				<Button
-					colorPalette="blue"
-					disabled={!effectiveTeam || !effectiveModel || !goal.trim() || run.isPending}
-					onClick={() => run.mutate()}
-				>
-					{run.isPending ? t("agents.running") : t("agents.start")}
-				</Button>
+				{plan && (
+					<Box borderWidth={1} rounded="xl" p={3} bg="bg.subtle">
+						<Text fontSize="xs" fontWeight="semibold" mb={2}>
+							{t("agents.planReady")}
+						</Text>
+						<VStack align="stretch" gap={1}>
+							{plan.map((step, idx) => (
+								<Text key={`${step.role}-${idx}`} fontSize="xs">
+									{idx + 1}. [{step.role}] {step.task}
+								</Text>
+							))}
+						</VStack>
+					</Box>
+				)}
+				<HStack>
+					<Button
+						size="sm"
+						variant="outline"
+						disabled={!effectiveTeam || !effectiveModel || !goal.trim() || preview.isPending}
+						onClick={() => preview.mutate()}
+					>
+						{preview.isPending ? t("agents.planning") : t("agents.preview")}
+					</Button>
+					<Button
+						flex="1"
+						colorPalette="blue"
+						disabled={!effectiveTeam || !effectiveModel || !goal.trim() || run.isPending}
+						onClick={() => run.mutate()}
+					>
+						{run.isPending
+							? t("agents.running")
+							: plan
+								? t("agents.confirmRun")
+								: t("agents.start")}
+					</Button>
+				</HStack>
 				{!chatModels.length && (
 					<Text fontSize="xs" color="fg.muted">
 						{t("agents.noModel")}

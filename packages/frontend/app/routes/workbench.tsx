@@ -6,6 +6,7 @@ import {
 	Heading,
 	HStack,
 	Input,
+	SimpleGrid,
 	Text,
 	Textarea,
 	VStack,
@@ -16,9 +17,10 @@ import { api } from "~/client";
 import { useAuthStore } from "~/stores/auth";
 import { toaster } from "~/components/ui/toaster";
 
-type Tab = "notes" | "tasks" | "memory" | "automation";
+type Tab = "today" | "notes" | "tasks" | "memory" | "automation";
 
 const TABS: Array<{ key: Tab; label: string }> = [
+	{ key: "today", label: "今日" },
 	{ key: "notes", label: "笔记" },
 	{ key: "tasks", label: "任务" },
 	{ key: "memory", label: "记忆" },
@@ -27,7 +29,7 @@ const TABS: Array<{ key: Tab; label: string }> = [
 
 export default function Workbench() {
 	const user = useAuthStore((s) => s.user);
-	const [tab, setTab] = useState<Tab>("notes");
+	const [tab, setTab] = useState<Tab>("today");
 	if (!user) {
 		return (
 			<VStack p={8}>
@@ -60,11 +62,102 @@ export default function Workbench() {
 					</Button>
 				))}
 			</HStack>
+			{tab === "today" && <Today />}
 			{tab === "notes" && <Notes />}
 			{tab === "tasks" && <Tasks />}
 			{tab === "memory" && <MemoryPanel />}
 			{tab === "automation" && <Automations />}
 		</VStack>
+	);
+}
+
+function Today() {
+	const { data: me } = useQuery({ queryKey: ["me"], queryFn: api.me });
+	const { data: tasks } = useQuery({ queryKey: ["tasks"], queryFn: api.tasks.list });
+	const { data: notes } = useQuery({ queryKey: ["notes"], queryFn: api.notes.list });
+	const { data: automations } = useQuery({
+		queryKey: ["automations"],
+		queryFn: api.automations.list,
+	});
+	const list = tasks?.tasks ?? [];
+	const today = new Date().toISOString().slice(0, 10);
+	const dueToday = list.filter((t) => t.due_at?.slice(0, 10) === today);
+	const openTasks = list.filter((t) => t.status !== "done");
+	const enabledAutomations = (automations?.automations ?? []).filter((a) => a.enabled);
+	return (
+		<VStack align="stretch" gap={3}>
+			<SimpleGrid columns={{ base: 1, md: 2, lg: 4 }} gap={3}>
+				<StatBox label="待办任务" value={`${openTasks.length}`} hint={`今日到期 ${dueToday.length}`} />
+				<StatBox label="笔记" value={`${notes?.notes.length ?? 0}`} hint="最近记录" />
+				<StatBox
+					label="自动化"
+					value={`${enabledAutomations.length}`}
+					hint={`共 ${automations?.automations.length ?? 0} 条`}
+				/>
+				<StatBox
+					label="余额"
+					value={`¥${((me?.user.balance_micros ?? 0) / 1_000_000).toFixed(2)}`}
+					hint={
+						me?.subscriptions?.length
+							? `订阅剩余 ¥${(me.subscriptions[0].remaining_quota_micros / 1_000_000).toFixed(2)}`
+							: "无有效订阅"
+					}
+				/>
+			</SimpleGrid>
+			<Box borderWidth={1} rounded="2xl" p={4}>
+				<Text fontWeight="semibold" mb={2}>
+					今日重点
+				</Text>
+				<VStack align="stretch" gap={1}>
+					{dueToday.map((task) => (
+						<HStack key={task.id} justify="space-between">
+							<Text fontSize="sm">{task.title}</Text>
+							<Badge colorPalette={task.priority >= 2 ? "red" : "gray"}>
+								{task.status}
+							</Badge>
+						</HStack>
+					))}
+					{!dueToday.length && (
+						<Text fontSize="sm" color="fg.muted">
+							今天没有到期任务。
+						</Text>
+					)}
+				</VStack>
+			</Box>
+			<HStack gap={2} flexWrap="wrap">
+				<Link to="/agents">
+					<Button size="sm" variant="outline">
+						Agent 团队
+					</Button>
+				</Link>
+				<Link to="/recharge">
+					<Button size="sm" variant="outline">
+						充值中心
+					</Button>
+				</Link>
+				<Link to="/workspaces">
+					<Button size="sm" variant="outline">
+						工作空间
+					</Button>
+				</Link>
+			</HStack>
+		</VStack>
+	);
+}
+
+function StatBox(props: { label: string; value: string; hint: string }) {
+	return (
+		<Box borderWidth={1} rounded="2xl" p={4}>
+			<Text fontSize="xs" color="fg.muted">
+				{props.label}
+			</Text>
+			<Text fontSize="2xl" fontWeight="bold">
+				{props.value}
+			</Text>
+			<Text fontSize="xs" color="fg.muted">
+				{props.hint}
+			</Text>
+		</Box>
 	);
 }
 

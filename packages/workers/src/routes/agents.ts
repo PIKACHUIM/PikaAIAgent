@@ -6,7 +6,7 @@ import { Hono } from "hono";
 import type { HonoApp } from "../types/hono";
 import { repo, requireAuth } from "../middleware/auth";
 import { badRequest, forbidden, notFound, unauthorized } from "../lib/api-error";
-import { runTeam, type TeamRole } from "../services/agents";
+import { planTasks, runTeam, type PlannedTask, type TeamRole } from "../services/agents";
 
 export const agentRoutes = new Hono<HonoApp>();
 agentRoutes.use("*", requireAuth);
@@ -75,7 +75,7 @@ agentRoutes.delete("/teams/:id", async (c) => {
 	return c.json({ ok: true });
 });
 
-agentRoutes.post("/teams/:id/run", async (c) => {
+agentRoutes.post("/teams/:id/plan", async (c) => {
 	const user = c.get("user");
 	if (!user) throw unauthorized();
 	const r = repo(c.env);
@@ -85,11 +85,30 @@ agentRoutes.post("/teams/:id/run", async (c) => {
 	const body = (await c.req.json()) as { goal?: string; model?: string };
 	if (!body.goal) throw badRequest("goal 必填");
 	if (!body.model) throw badRequest("model 必填");
+	const tasks = await planTasks(c.env, body.model, team, body.goal);
+	return c.json({ tasks });
+});
+
+agentRoutes.post("/teams/:id/run", async (c) => {
+	const user = c.get("user");
+	if (!user) throw unauthorized();
+	const r = repo(c.env);
+	const team = await r.agentTeams.findById(c.req.param("id"));
+	if (!team) throw notFound("团队不存在");
+	if (team.user_id !== user.id) throw forbidden();
+	const body = (await c.req.json()) as {
+		goal?: string;
+		model?: string;
+		plan?: PlannedTask[];
+	};
+	if (!body.goal) throw badRequest("goal 必填");
+	if (!body.model) throw badRequest("model 必填");
 
 	const run = await runTeam(c.env, user, {
 		team,
 		goal: body.goal,
 		model: body.model,
+		plan: body.plan,
 	});
 	return c.json({ run });
 });

@@ -502,7 +502,15 @@ export const api = {
 			}),
 		removeTeam: (id: string) =>
 			request<{ ok: boolean }>(`/api/agents/teams/${id}`, { method: "DELETE" }),
-		run: (id: string, data: { goal: string; model: string }) =>
+		plan: (id: string, data: { goal: string; model: string }) =>
+			request<{ tasks: Array<{ role: string; task: string }> }>(
+				`/api/agents/teams/${id}/plan`,
+				{ method: "POST", body: JSON.stringify(data) },
+			),
+		run: (
+			id: string,
+			data: { goal: string; model: string; plan?: Array<{ role: string; task: string }> },
+		) =>
 			request<{ run: AgentRunRow }>(`/api/agents/teams/${id}/run`, {
 				method: "POST",
 				body: JSON.stringify(data),

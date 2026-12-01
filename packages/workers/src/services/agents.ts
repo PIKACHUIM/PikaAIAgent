@@ -95,7 +95,12 @@ export async function planTasks(
 export async function runTeam(
 	env: AppEnv,
 	user: User,
-	params: { team: AgentTeam; goal: string; model: string },
+	params: {
+		team: AgentTeam;
+		goal: string;
+		model: string;
+		plan?: PlannedTask[];
+	},
 ): Promise<AgentRun> {
 	const r = repo(env);
 	const { team, goal, model: modelName } = params;
@@ -112,7 +117,10 @@ export async function runTeam(
 			roles.find((x) => x.name === name)?.prompt ??
 			`你是团队中的「${name}」，请专业、简洁地完成分到的子任务。`;
 
-		const tasks = await planTasks(env, modelName, team, goal);
+		const tasks =
+			params.plan && params.plan.length > 0
+				? params.plan.filter((t) => t.role && t.task).slice(0, 4)
+				: await planTasks(env, modelName, team, goal);
 		const plan = tasks.map((t) => ({ ...t, output: "" }));
 		await r.agentRuns.update(run.id, { plan: JSON.stringify(plan) });
 
