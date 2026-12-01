@@ -1,4 +1,4 @@
-import { LuSettings, LuLogOut, LuDownload, LuScanLine } from "react-icons/lu";
+import { LuSettings, LuLogOut, LuDownload, LuScanLine, LuImage } from "react-icons/lu";
 import { Button, Icon, Text } from "@chakra-ui/react";
 import { useNavigate } from "react-router";
 import { useRef } from "react";
@@ -92,6 +92,14 @@ export function ProfileMenu() {
 					>
 						<Icon as={LuSettings} />
 						<Text>设置</Text>
+					</MenuItem>
+					<MenuItem
+						value="media"
+						rounded="xl"
+						onClick={() => navigate("/media")}
+					>
+						<Icon as={LuImage} />
+						<Text>媒体生成</Text>
 					</MenuItem>
 					<MenuItem
 						value="connect"

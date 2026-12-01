@@ -26,6 +26,15 @@ export interface AppEnv {
 	CORS_ORIGINS?: string;
 	BUCKET_CDN?: string;
 
+	// 对象存储后端：r2 | s3（默认 r2）
+	STORAGE_BACKEND?: string;
+	S3_ENDPOINT?: string;
+	S3_REGION?: string;
+	S3_BUCKET?: string;
+	S3_ACCESS_KEY_ID?: string;
+	S3_SECRET_ACCESS_KEY?: string;
+	S3_PUBLIC_URL?: string;
+
 	// 邮件
 	PLUNK_API_KEY?: string;
 	MAIL_FROM?: string;

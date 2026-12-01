@@ -12,6 +12,7 @@ import type {
 	Group,
 	LedgerEntry,
 	Message,
+	MediaJob,
 	Model,
 	Plan,
 	QrCodeLogin,
@@ -292,6 +293,20 @@ export class Repo {
 		findById: async (id: string): Promise<FileRow | null> =>
 			(await this.db.selectFrom("files").selectAll().where("id", "=", id).executeTakeFirst()) ??
 			null,
+
+		listByUser: async (
+			userId: string,
+			opts?: { limit?: number; offset?: number },
+		): Promise<FileRow[]> => {
+			let q = this.db
+				.selectFrom("files")
+				.selectAll()
+				.where("user_id", "=", userId)
+				.orderBy("created_at", "desc");
+			if (opts?.limit) q = q.limit(opts.limit);
+			if (opts?.offset) q = q.offset(opts.offset);
+			return q.execute();
+		},
 	};
 
 	/* ---------------------------- 令牌/验证码 ---------------------------- */
@@ -891,6 +906,83 @@ export class Repo {
 			if (opts?.offset) q = q.offset(opts.offset);
 			return q.execute();
 		},
+	};
+
+	/* ------------------------------ 媒体任务 ----------------------------- */
+
+	mediaJobs = {
+		create: async (data: {
+			user_id: string;
+			kind: "image" | "video";
+			provider: string;
+			model: string;
+			prompt: string;
+			params?: string | null;
+			provider_task_id?: string | null;
+			status?: MediaJob["status"];
+			error_message?: string | null;
+			cost_micros?: number;
+		}): Promise<MediaJob> => {
+			const ts = now();
+			return this.db
+				.insertInto("media_jobs")
+				.values({
+					id: uid("mj"),
+					user_id: data.user_id,
+					kind: data.kind,
+					provider: data.provider,
+					model: data.model,
+					prompt: data.prompt,
+					params: data.params ?? null,
+					status: data.status ?? "queued",
+					provider_task_id: data.provider_task_id ?? null,
+					result_url: null,
+					error_message: data.error_message ?? null,
+					cost_micros: data.cost_micros ?? 0,
+					created_at: ts,
+					updated_at: ts,
+				})
+				.returningAll()
+				.executeTakeFirstOrThrow();
+		},
+
+		findById: async (id: string): Promise<MediaJob | null> =>
+			(await this.db
+				.selectFrom("media_jobs")
+				.selectAll()
+				.where("id", "=", id)
+				.executeTakeFirst()) ?? null,
+
+		listByUser: async (
+			userId: string,
+			opts?: { limit?: number; offset?: number },
+		): Promise<MediaJob[]> => {
+			let q = this.db
+				.selectFrom("media_jobs")
+				.selectAll()
+				.where("user_id", "=", userId)
+				.orderBy("created_at", "desc");
+			if (opts?.limit) q = q.limit(opts.limit);
+			if (opts?.offset) q = q.offset(opts.offset);
+			return q.execute();
+		},
+
+		listPending: async (limit = 20): Promise<MediaJob[]> =>
+			this.db
+				.selectFrom("media_jobs")
+				.selectAll()
+				.where("status", "in", ["queued", "running"])
+				.orderBy("created_at", "asc")
+				.limit(limit)
+				.execute(),
+
+		update: async (id: string, data: Partial<MediaJob>): Promise<MediaJob> =>
+			this.db
+				.updateTable("media_jobs")
+				.set({ ...data, updated_at: now() })
+				.where("id", "=", id)
+				.returningAll()
+				.executeTakeFirstOrThrow(),
 	};
 
 	/* ------------------------------ 系统设置 ----------------------------- */

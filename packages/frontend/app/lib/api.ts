@@ -285,6 +285,30 @@ export const api = {
 			{ method: "POST", body: JSON.stringify(data) },
 		),
 
+	// 媒体
+	media: {
+		images: (data: { model: string; prompt: string; n?: number; size?: string }) =>
+			request<{ urls: string[]; cost_micros: number }>("/api/media/images", {
+				method: "POST",
+				body: JSON.stringify(data),
+			}),
+		videos: (data: {
+			model: string;
+			prompt: string;
+			duration?: number;
+			aspect_ratio?: string;
+		}) =>
+			request<{ job: MediaJobRow }>("/api/media/videos", {
+				method: "POST",
+				body: JSON.stringify(data),
+			}),
+		jobs: (limit = 30) =>
+			request<{ jobs: MediaJobRow[] }>(`/api/media/jobs?limit=${limit}`),
+		job: (id: string) => request<{ job: MediaJobRow }>(`/api/media/jobs/${id}`),
+		library: (limit = 60) =>
+			request<{ items: MediaFileRow[] }>(`/api/media/library?limit=${limit}`),
+	},
+
 	// 管理端
 	admin: {
 		stats: () => request<AdminStats>("/api/admin/stats"),
@@ -562,4 +586,26 @@ export interface AdminStats {
 	};
 	total_balance_micros: number;
 	usage: { total_cost_micros: number; requests: number; since: string };
+}
+
+export interface MediaJobRow {
+	id: string;
+	kind: "image" | "video";
+	provider: string;
+	model: string;
+	prompt: string;
+	status: "queued" | "running" | "succeeded" | "failed";
+	result_url: string | null;
+	error_message: string | null;
+	cost_micros: number;
+	created_at: string;
+}
+
+export interface MediaFileRow {
+	id: string;
+	url: string;
+	file_name: string;
+	mime_type: string;
+	size: number;
+	created_at: string;
 }

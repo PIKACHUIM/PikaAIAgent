@@ -202,6 +202,23 @@ export interface LedgerEntry {
 	created_at: string;
 }
 
+export interface MediaJob {
+	id: string;
+	user_id: string;
+	kind: "image" | "video";
+	provider: string;
+	model: string;
+	prompt: string;
+	params: string | null;
+	status: "queued" | "running" | "succeeded" | "failed";
+	provider_task_id: string | null;
+	result_url: string | null;
+	error_message: string | null;
+	cost_micros: number;
+	created_at: string;
+	updated_at: string;
+}
+
 export interface Setting {
 	key: string;
 	value: string;
@@ -231,5 +248,6 @@ export interface Database {
 	usage_logs: UsageLog;
 	ledger_entries: LedgerEntry;
 	settings: Setting;
+	media_jobs: MediaJob;
 	schema_migrations: SchemaMigration;
 }

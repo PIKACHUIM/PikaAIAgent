@@ -1,12 +1,13 @@
 /**
- * 媒体生成服务：图片（OpenAI 兼容）与视频（MiniMax / Grok）
- * 生成结果写入 R2，并登记到 files 表
+ * 媒体生成：图片（OpenAI 兼容）与视频（MiniMax / xAI）
+ * 结果写入 R2 / S3，并登记到 files 表
  */
 
 import type { AppEnv } from "../env";
 import type { User } from "../db/types";
 import { repo } from "../middleware/auth";
 import { ApiError, notFound } from "../lib/api-error";
+import { getStorage } from "../lib/storage";
 import { callUpstream, resolveUpstream, toUpstreamError } from "./upstream";
 
 const MIME_EXT: Record<string, string> = {
@@ -18,11 +19,10 @@ const MIME_EXT: Record<string, string> = {
 };
 
 export function publicFileUrl(env: AppEnv, key: string): string {
-	const cdn = env.BUCKET_CDN?.replace(/\/+$/, "");
-	return cdn ? `${cdn}/${key}` : `/api/files/raw/${key}`;
+	return getStorage(env).url(key);
 }
 
-/** 把二进制写入 R2 并登记文件 */
+/** 写入对象存储并登记文件 */
 export async function storeBytes(
 	env: AppEnv,
 	userId: string,
@@ -32,21 +32,19 @@ export async function storeBytes(
 ): Promise<string> {
 	const ext = MIME_EXT[contentType] ?? "bin";
 	const key = `media/${userId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
-	await env.BUCKET.put(key, bytes, {
-		httpMetadata: { contentType },
-	});
+	await getStorage(env).put(key, bytes, contentType);
 	const url = publicFileUrl(env, key);
 	await repo(env).files.create({
 		url,
 		mime_type: contentType,
 		file_name: fileName,
-		size: bytes instanceof Uint8Array ? bytes.byteLength : bytes.byteLength,
+		size: bytes.byteLength,
 		user_id: userId,
 	});
 	return url;
 }
 
-/** 下载远端资源并转存 R2 */
+/** 下载远端资源并转存 */
 export async function storeUrl(
 	env: AppEnv,
 	userId: string,
@@ -63,6 +61,8 @@ export async function storeUrl(
 	return storeBytes(env, userId, buf, mime, fileName);
 }
 
+/* ------------------------------- 图片 ------------------------------- */
+
 export interface ImageRequest {
 	model: string;
 	prompt: string;
@@ -76,7 +76,6 @@ export interface ImageResult {
 	revisedPrompt?: string;
 }
 
-/** 图片生成（OpenAI / DALL·E / gpt-image-1 等兼容接口） */
 export async function generateImages(
 	env: AppEnv,
 	user: User,
@@ -103,9 +102,7 @@ export async function generateImages(
 		revised_prompt?: string;
 	};
 	const items = data.data ?? [];
-	if (items.length === 0) {
-		throw new ApiError(502, "empty_result", "上游未返回图片");
-	}
+	if (items.length === 0) throw new ApiError(502, "empty_result", "上游未返回图片");
 
 	const urls: string[] = [];
 	for (const item of items) {
@@ -123,6 +120,8 @@ export async function generateImages(
 	return { urls, revisedPrompt: data.revised_prompt };
 }
 
+/* ------------------------------- 视频 ------------------------------- */
+
 export interface VideoRequest {
 	model: string;
 	prompt: string;
@@ -130,142 +129,155 @@ export interface VideoRequest {
 	aspectRatio?: string;
 }
 
-export interface VideoResult {
-	url: string;
-	taskId?: string;
+export interface VideoStart {
+	taskId: string;
+	provider: "minimax" | "xai";
+	baseUrl: string;
+}
+
+export interface VideoPollResult {
+	status: "running" | "succeeded" | "failed";
+	url?: string;
+	error?: string;
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** 视频生成：按渠道类型分派 MiniMax / xAI(Grok) */
+function videoProvider(type: string): "minimax" | "xai" | null {
+	const t = type.toLowerCase();
+	if (t.includes("minimax")) return "minimax";
+	if (t.includes("xai") || t.includes("grok")) return "xai";
+	return null;
+}
+
+/** 提交视频任务，返回上游任务 ID */
+export async function startVideo(
+	env: AppEnv,
+	modelName: string,
+	req: Omit<VideoRequest, "model">,
+): Promise<VideoStart> {
+	const upstream = await resolveUpstream(env, modelName);
+	const provider = videoProvider(upstream.channel.type);
+	if (!provider) {
+		throw new ApiError(
+			400,
+			"unsupported_provider",
+			`渠道 ${upstream.channel.name} 暂不支持视频生成`,
+		);
+	}
+	const base = upstream.baseUrl.replace(/\/+$/, "");
+	const body = JSON.stringify({
+		model: upstream.model.name,
+		prompt: req.prompt,
+		duration: req.duration ?? 6,
+		...(req.aspectRatio ? { aspect_ratio: req.aspectRatio } : {}),
+	});
+
+	if (provider === "minimax") {
+		const res = await fetch(`${base}/video_generation`, {
+			method: "POST",
+			headers: {
+				"content-type": "application/json",
+				authorization: `Bearer ${upstream.apiKey}`,
+			},
+			body,
+		});
+		if (!res.ok) throw await toUpstreamError(res, "视频生成");
+		const data = (await res.json()) as {
+			task_id?: string;
+			base_resp?: { status_code?: number; status_msg?: string };
+		};
+		if (data.base_resp?.status_code && data.base_resp.status_code !== 0) {
+			throw new ApiError(502, "upstream_error", data.base_resp.status_msg ?? "MiniMax 错误");
+		}
+		if (!data.task_id) throw new ApiError(502, "empty_result", "MiniMax 未返回 task_id");
+		return { taskId: data.task_id, provider, baseUrl: base };
+	}
+
+	const root = base.endsWith("/v1") ? base : `${base}/v1`;
+	const res = await fetch(`${root}/videos/generations`, {
+		method: "POST",
+		headers: {
+			"content-type": "application/json",
+			authorization: `Bearer ${upstream.apiKey}`,
+		},
+		body,
+	});
+	if (!res.ok) throw await toUpstreamError(res, "视频生成");
+	const data = (await res.json()) as { request_id?: string; id?: string };
+	const taskId = data.request_id ?? data.id;
+	if (!taskId) throw new ApiError(502, "empty_result", "xAI 未返回 request_id");
+	return { taskId, provider, baseUrl: root };
+}
+
+/** 查询一次视频任务状态 */
+export async function pollVideo(
+	env: AppEnv,
+	modelName: string,
+	task: VideoStart,
+): Promise<VideoPollResult> {
+	const upstream = await resolveUpstream(env, modelName);
+	const auth = { authorization: `Bearer ${upstream.apiKey}` };
+
+	if (task.provider === "minimax") {
+		const q = await fetch(`${task.baseUrl}/query/video_generation?task_id=${task.taskId}`, {
+			headers: auth,
+		});
+		const qd = (await q.json()) as { status?: string; file_id?: string };
+		if (qd.status === "Fail") return { status: "failed", error: "MiniMax 生成失败" };
+		if (qd.status === "Success" && qd.file_id) {
+			const fr = await fetch(`${task.baseUrl}/files/retrieve?file_id=${qd.file_id}`, {
+				headers: auth,
+			});
+			const fd = (await fr.json()) as { file?: { download_url?: string } };
+			return fd.file?.download_url
+				? { status: "succeeded", url: fd.file.download_url }
+				: { status: "failed", error: "未返回下载地址" };
+		}
+		return { status: "running" };
+	}
+
+	const q = await fetch(`${task.baseUrl}/videos/${task.taskId}`, { headers: auth });
+	if (!q.ok) return { status: "running" };
+	const qd = (await q.json()) as {
+		status?: string;
+		video?: { url?: string };
+		url?: string;
+	};
+	const url = qd.video?.url ?? qd.url;
+	if (qd.status === "completed" && url) return { status: "succeeded", url };
+	if (qd.status === "failed") return { status: "failed", error: "视频生成失败" };
+	return { status: "running" };
+}
+
+/** 同步生成视频（内部轮询，供 /v1 网关使用） */
 export async function generateVideo(
 	env: AppEnv,
 	user: User,
 	req: VideoRequest,
-): Promise<VideoResult> {
-	const upstream = await resolveUpstream(env, req.model);
-	const type = upstream.channel.type.toLowerCase();
-
-	if (type.includes("minimax")) {
-		return generateVideoMiniMax(env, user, upstream, req);
-	}
-	if (type.includes("xai") || type.includes("grok")) {
-		return generateVideoXai(env, user, upstream, req);
-	}
-	throw new ApiError(
-		400,
-		"unsupported_provider",
-		`渠道 ${upstream.channel.name} 暂不支持视频生成`,
-	);
-}
-
-async function generateVideoMiniMax(
-	env: AppEnv,
-	user: User,
-	upstream: Awaited<ReturnType<typeof resolveUpstream>>,
-	req: VideoRequest,
-): Promise<VideoResult> {
-	const base = upstream.baseUrl.replace(/\/+$/, "");
-	const create = await fetch(`${base}/video_generation`, {
-		method: "POST",
-		headers: {
-			"content-type": "application/json",
-			authorization: `Bearer ${upstream.apiKey}`,
-		},
-		body: JSON.stringify({
-			model: upstream.model.name,
-			prompt: req.prompt,
-			duration: req.duration ?? 6,
-			...(req.aspectRatio ? { aspect_ratio: req.aspectRatio } : {}),
-		}),
-	});
-	if (!create.ok) throw await toUpstreamError(create, "视频生成");
-
-	const created = (await create.json()) as {
-		task_id?: string;
-		base_resp?: { status_code?: number; status_msg?: string };
-	};
-	if (created.base_resp?.status_code && created.base_resp.status_code !== 0) {
-		throw new ApiError(502, "upstream_error", created.base_resp.status_msg ?? "MiniMax 错误");
-	}
-	const taskId = created.task_id;
-	if (!taskId) throw new ApiError(502, "empty_result", "MiniMax 未返回 task_id");
-
-	let fileId: string | null = null;
-	for (let i = 0; i < 120; i++) {
+): Promise<{ url: string; taskId?: string }> {
+	const task = await startVideo(env, req.model, req);
+	for (let i = 0; i < 90; i++) {
 		await sleep(5000);
-		const q = await fetch(`${base}/query/video_generation?task_id=${taskId}`, {
-			headers: { authorization: `Bearer ${upstream.apiKey}` },
-		});
-		const qd = (await q.json()) as { status?: string; file_id?: string };
-		if (qd.status === "Success" && qd.file_id) {
-			fileId = qd.file_id;
-			break;
+		const result = await pollVideo(env, req.model, task);
+		if (result.status === "failed") {
+			throw new ApiError(502, "upstream_error", result.error ?? "视频生成失败");
 		}
-		if (qd.status === "Fail") throw new ApiError(502, "upstream_error", "MiniMax 视频生成失败");
-	}
-	if (!fileId) throw new ApiError(504, "timeout", "视频生成超时");
-
-	const fr = await fetch(`${base}/files/retrieve?file_id=${fileId}`, {
-		headers: { authorization: `Bearer ${upstream.apiKey}` },
-	});
-	const fd = (await fr.json()) as { file?: { download_url?: string } };
-	const downloadUrl = fd.file?.download_url;
-	if (!downloadUrl) throw new ApiError(502, "empty_result", "MiniMax 未返回下载地址");
-
-	const url = await storeUrl(env, user.id, downloadUrl, "video/mp4", `video-${Date.now()}.mp4`);
-	return { url, taskId };
-}
-
-async function generateVideoXai(
-	env: AppEnv,
-	user: User,
-	upstream: Awaited<ReturnType<typeof resolveUpstream>>,
-	req: VideoRequest,
-): Promise<VideoResult> {
-	const base = upstream.baseUrl.replace(/\/+$/, "");
-	const root = base.endsWith("/v1") ? base : `${base}/v1`;
-	const create = await fetch(`${root}/videos/generations`, {
-		method: "POST",
-		headers: {
-			"content-type": "application/json",
-			authorization: `Bearer ${upstream.apiKey}`,
-		},
-		body: JSON.stringify({
-			model: upstream.model.name,
-			prompt: req.prompt,
-			duration: req.duration ?? 6,
-			...(req.aspectRatio ? { aspect_ratio: req.aspectRatio } : {}),
-		}),
-	});
-	if (!create.ok) throw await toUpstreamError(create, "视频生成");
-
-	const created = (await create.json()) as { request_id?: string; id?: string };
-	const requestId = created.request_id ?? created.id;
-	if (!requestId) throw new ApiError(502, "empty_result", "xAI 未返回 request_id");
-
-	for (let i = 0; i < 120; i++) {
-		await sleep(5000);
-		const q = await fetch(`${root}/videos/${requestId}`, {
-			headers: { authorization: `Bearer ${upstream.apiKey}` },
-		});
-		if (!q.ok) continue;
-		const qd = (await q.json()) as {
-			status?: string;
-			video?: { url?: string };
-			url?: string;
-		};
-		const videoUrl = qd.video?.url ?? qd.url;
-		if (qd.status === "completed" && videoUrl) {
-			const url = await storeUrl(env, user.id, videoUrl, "video/mp4", `video-${Date.now()}.mp4`);
-			return { url, taskId: requestId };
+		if (result.status === "succeeded" && result.url) {
+			const url = await storeUrl(
+				env,
+				user.id,
+				result.url,
+				"video/mp4",
+				`video-${Date.now()}.mp4`,
+			);
+			return { url, taskId: task.taskId };
 		}
-		if (qd.status === "failed") throw new ApiError(502, "upstream_error", "视频生成失败");
 	}
 	throw new ApiError(504, "timeout", "视频生成超时");
 }
 
-/** 校验模型是否具备某能力 */
+/** 校验模型能力 */
 export async function assertCapability(
 	env: AppEnv,
 	modelName: string,

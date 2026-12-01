@@ -7,6 +7,7 @@ import type { HonoApp } from "../types/hono";
 import { repo, requireAuth } from "../middleware/auth";
 import { badRequest, forbidden, notFound, unauthorized } from "../lib/api-error";
 import { publicFileUrl } from "../services/media";
+import { getStorage } from "../lib/storage";
 
 export const fileRoutes = new Hono<HonoApp>();
 
@@ -65,11 +66,11 @@ fileRoutes.get("/raw/*", async (c) => {
 	if (!key.startsWith("media/") && !key.startsWith("uploads/")) {
 		throw forbidden("非法的文件路径");
 	}
-	const object = await c.env.BUCKET.get(key);
+	const object = await getStorage(c.env).get(key);
 	if (!object) throw notFound("文件不存在");
 	const headers = new Headers();
-	object.writeHttpMetadata(headers);
-	headers.set("etag", object.httpEtag);
+	headers.set("content-type", object.contentType);
+	if (object.etag) headers.set("etag", object.etag);
 	headers.set("cache-control", "public, max-age=31536000, immutable");
 	return new Response(object.body, { headers });
 });
