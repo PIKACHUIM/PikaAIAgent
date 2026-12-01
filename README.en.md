@@ -9,6 +9,7 @@ Pika AI is a self-hostable AI workspace: a Cloudflare Worker + web console (user
 ### User surface
 
 - Chat: multiple conversations, streaming output, model switching, Markdown / code highlighting
+- Built-in tools: web search (`BRAVE_API_KEY`), page fetching and image generation; shares the MCP tool loop with permission tiers
 - Three connection modes
   - Guest: connect directly to any OpenAI-compatible endpoint with your own base URL and key
   - sub2api: sign in to sub2api, list and switch keys, toggle models per key

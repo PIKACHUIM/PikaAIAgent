@@ -8,6 +8,7 @@ import { repo, requireAuth } from "../middleware/auth";
 import { badRequest, forbidden, notFound, unauthorized } from "../lib/api-error";
 import { callUpstreamWithFailover, toUpstreamError } from "../services/upstream";
 import { collectMcpTools } from "../services/mcp-client";
+import { createBuiltinTools } from "../services/builtin-tools";
 import { runToolChat } from "../services/tool-chat";
 import {
 	assertCanSpend,
@@ -174,9 +175,12 @@ chatRoutes.post("/completions", async (c) => {
 	];
 
 	const start = Date.now();
-	// 有 MCP 工具时走工具调用循环（非流式），结果再以 SSE 返回
-	const mcpTools = await collectMcpTools(c.env, user.id);
-	if (mcpTools.length > 0) {
+	// 有 MCP 或内置工具时走工具调用循环（非流式），结果再以 SSE 返回
+	const [mcpTools, builtinTools] = await Promise.all([
+		collectMcpTools(c.env, user.id),
+		createBuiltinTools(c.env, user),
+	]);
+	if (mcpTools.length > 0 || builtinTools.length > 0) {
 		const result = await runToolChat(
 			c.env,
 			body.model,
@@ -184,6 +188,7 @@ chatRoutes.post("/completions", async (c) => {
 			mcpTools,
 			3,
 			body.tool_permission ?? "write",
+			builtinTools,
 		);
 		const usageInfo = {
 			prompt_tokens: result.promptTokens,

@@ -4,6 +4,7 @@
 
 import type { AppEnv } from "../env";
 import type { AgentTool } from "./mcp-client";
+import type { BuiltinTool } from "./builtin-tools";
 import { callMcpTool } from "./mcp-client";
 import { callUpstreamWithFailover, toUpstreamError } from "./upstream";
 
@@ -24,7 +25,7 @@ export type ToolPermission = "read" | "write" | "all";
 export type ToolLevel = "read" | "write" | "destructive";
 
 const DESTRUCTIVE = /(delete|remove|drop|destroy|truncate|purge|reset|kill|exec|shell|command|overwrite)/i;
-const WRITE = /(create|update|set|add|insert|patch|put|post|send|upload|edit|move|rename|install|run|write|save|publish)/i;
+const WRITE = /(create|update|set|add|insert|patch|put|post|send|upload|edit|move|rename|install|run|write|save|publish|generate)/i;
 
 /** 按工具名/描述粗分权限等级，未知一律按写操作处理 */
 export function classifyTool(name: string, description?: string): ToolLevel {
@@ -54,16 +55,28 @@ export async function runToolChat(
 	tools: AgentTool[],
 	maxRounds = 3,
 	permission: ToolPermission = "write",
+	builtins: BuiltinTool[] = [],
 ): Promise<ToolChatResult> {
 	const byAlias = new Map(tools.map((t) => [t.alias, t]));
-	const toolDefs = tools.map((t) => ({
-		type: "function" as const,
-		function: {
-			name: t.alias,
-			description: t.tool.description ?? `${t.server.name} / ${t.tool.name}`,
-			parameters: t.tool.inputSchema ?? { type: "object", properties: {} },
-		},
-	}));
+	const builtinByName = new Map(builtins.map((t) => [t.name, t]));
+	const toolDefs = [
+		...tools.map((t) => ({
+			type: "function" as const,
+			function: {
+				name: t.alias,
+				description: t.tool.description ?? `${t.server.name} / ${t.tool.name}`,
+				parameters: t.tool.inputSchema ?? { type: "object", properties: {} },
+			},
+		})),
+		...builtins.map((t) => ({
+			type: "function" as const,
+			function: {
+				name: t.name,
+				description: t.description,
+				parameters: t.parameters,
+			},
+		})),
+	];
 
 	const history: ChatMessage[] = messages.map((m) => ({
 		role: m.role as ChatMessage["role"],
@@ -104,8 +117,31 @@ export async function runToolChat(
 		history.push({ role: "assistant", content, tool_calls: toolCalls });
 		for (const call of toolCalls) {
 			const mapped = byAlias.get(call.function.name);
+			const builtin = builtinByName.get(call.function.name);
 			let result: string;
-			if (!mapped) {
+			if (builtin) {
+				const level = classifyTool(builtin.name, builtin.description);
+				if (!allow(level, permission)) {
+					result = `工具 ${builtin.name} 需要更高权限（当前：${permission}），已阻止执行。`;
+				} else {
+					let args: Record<string, unknown> = {};
+					try {
+						args = JSON.parse(call.function.arguments || "{}") as Record<string, unknown>;
+					} catch {
+						args = {};
+					}
+					try {
+						result = await builtin.execute(args);
+					} catch (err) {
+						result = `工具调用失败：${err instanceof Error ? err.message : String(err)}`;
+					}
+				}
+				calls.push({
+					name: builtin.name,
+					args: call.function.arguments,
+					result: result.slice(0, 2000),
+				});
+			} else if (!mapped) {
 				result = `未知工具：${call.function.name}`;
 			} else if (!allow(classifyTool(mapped.tool.name, mapped.tool.description), permission)) {
 				result = `工具 ${mapped.server.name}/${mapped.tool.name} 需要更高权限（当前：${permission}），已阻止执行。`;

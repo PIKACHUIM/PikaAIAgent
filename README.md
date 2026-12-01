@@ -9,6 +9,7 @@ Pika AI 是一个可自托管的 AI 工作台：云端为 Cloudflare Worker + We
 ### 用户侧
 
 - 对话：多会话、流式输出、模型切换、Markdown / 代码高亮
+- 内置工具：联网搜索（`BRAVE_API_KEY`）、网页抓取、生图；与 MCP 工具共用工具调用循环，按权限分级执行
 - 三种连接模式
   - 免登录：本地直连任意 OpenAI 兼容服务，自配 Base URL 与 Key
   - sub2api：登录 sub2api，拉取并切换 Key，按 Key 启停模型
