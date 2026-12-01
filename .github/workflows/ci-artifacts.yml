@@ -72,18 +72,17 @@ jobs:
       - name: Init iOS project
         working-directory: packages/frontend
         run: pnpm tauri ios init --ci
-      - name: Build unsigned iOS app
+      - name: Build unsigned iOS simulator app
         working-directory: packages/frontend
-        run: pnpm tauri ios build --no-sign
+        run: pnpm tauri ios build --target aarch64-sim --ci
       - name: Collect and push artifacts
         run: |
           set -euo pipefail
           mkdir -p ci-artifacts/ios
-          find packages/frontend/src-tauri/gen/apple/build -maxdepth 3 -name "*.app" -type d -print
-          for app in $(find packages/frontend/src-tauri/gen/apple/build -maxdepth 3 -name "*.app" -type d); do
+          while IFS= read -r -d '' app; do
             name=$(basename "$app" | tr ' ' '-')
             ditto -c -k --sequesterRsrc --keepParent "$app" "ci-artifacts/ios/${name}.zip"
-          done
+          done < <(find packages/frontend/src-tauri/gen/apple/build -name "*.app" -type d -print0)
           ls -la ci-artifacts/ios
           git config user.name "pika-ci"
           git config user.email "ci@pika.ai"
