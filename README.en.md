@@ -135,6 +135,8 @@ pnpm tauri android build  # Android (requires SDK/NDK)
 pnpm tauri ios build      # iOS (requires Xcode and signing)
 ```
 
+iOS builds require `@tauri-apps/cli` >= 2.5.0: 2.3.x generated an Xcode project with the `arm64-sim` architecture, which fails on Xcode 16.3+ with `clang: error: version '-sim' in target triple ... is invalid`. Delete `src-tauri/gen/apple` and re-run `pnpm tauri ios init` if an old project exists.
+
 Android builds were verified with JDK 21, Android SDK `platforms;android-34` + `build-tools;34.0.0` and `ndk;27.0.12077973`:
 
 ```bash
