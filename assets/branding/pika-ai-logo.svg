@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" fill="none">
+  <title>Pika AI</title>
+  <defs>
+    <linearGradient id="pika-bg" x1="168" y1="88" x2="872" y2="944" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#9184FF"/>
+      <stop offset="0.48" stop-color="#6353F5"/>
+      <stop offset="1" stop-color="#3927BE"/>
+    </linearGradient>
+    <radialGradient id="pika-glow" cx="0" cy="0" r="1" gradientTransform="translate(292 196) rotate(46) scale(620)" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#D5CCFF" stop-opacity="0.52"/>
+      <stop offset="1" stop-color="#D5CCFF" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="pika-spark" x1="512" y1="340" x2="512" y2="590" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#8B5CF6"/>
+      <stop offset="0.55" stop-color="#6D4AEF"/>
+      <stop offset="1" stop-color="#4B21D6"/>
+    </linearGradient>
+    <filter id="pika-shadow" x="140" y="140" width="744" height="800" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+      <feDropShadow dx="0" dy="18" stdDeviation="26" flood-color="#1E1273" flood-opacity="0.34"/>
+    </filter>
+  </defs>
+
+  <rect x="32" y="32" width="960" height="960" rx="216" fill="url(#pika-bg)"/>
+  <rect x="32" y="32" width="960" height="960" rx="216" fill="url(#pika-glow)"/>
+  <rect x="33.5" y="33.5" width="957" height="957" rx="214.5" stroke="#FFFFFF" stroke-opacity="0.16" stroke-width="3"/>
+
+  <g filter="url(#pika-shadow)">
+    <path fill="#FFFFFF" d="M388 240H636C700 240 752 292 752 356V572C752 636 700 688 636 688H546L352 794Q330 808 346 786L420 688H388C324 688 272 636 272 572V356C272 292 324 240 388 240Z"/>
+    <path fill="url(#pika-spark)" d="M512 340C521 422 552 455 634 464C552 473 521 506 512 588C503 506 472 473 390 464C472 455 503 422 512 340Z"/>
+  </g>
+</svg>

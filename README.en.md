@@ -1,77 +1,112 @@
-# Pika AI
+<div align="center">
+  <img src="./assets/branding/pika-ai-logo.svg" width="112" height="112" alt="Pika AI" />
 
-Pika AI is a self-hostable AI workspace: a Cloudflare Worker + web console (user and admin surfaces) in the cloud, with Tauri desktop and mobile clients for end users. It supports multiple upstream providers, credit-based billing, image/video generation, Skills/MCP, workspaces, agent teams and payments.
+  <h1>Pika AI</h1>
 
-<p align="right"><a href="README.md">中文</a></p>
+  <p><em>A self-hosted AI workspace for chat, generation, agents and billing</em></p>
+
+  <p>
+    <img src="https://img.shields.io/badge/Cloudflare-Workers-F38020?logo=cloudflare&logoColor=white" alt="Cloudflare Workers" />
+    <img src="https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=white" alt="React 19" />
+    <img src="https://img.shields.io/badge/Tauri-2-24C8DB?logo=tauri&logoColor=white" alt="Tauri 2" />
+    <img src="https://img.shields.io/badge/deploy-self--hosted-6353F5" alt="Self-hosted" />
+  </p>
+
+  <p>
+    <a href="#introduction">Introduction</a> ·
+    <a href="#features">Features</a> ·
+    <a href="#workflow">Workflow</a> ·
+    <a href="#quick-start">Quick start</a> ·
+    <a href="#billing-and-gateway">Billing</a> ·
+    <a href="#deploy">Deploy</a> ·
+    <a href="#notes">Notes</a> ·
+    <a href="./README.md">中文</a>
+  </p>
+</div>
+
+## Introduction
+
+Pika AI is a self-hostable AI workspace. The cloud side is a Hono service on Cloudflare Workers plus a React console, with the user surface and the admin console on the same origin. Tauri 2 packages the client for Windows, macOS, Linux, Android and iOS, exposing the user surface only.
+
+Everything you would reach for on a daily basis lives behind one entry point:
+
+- **Chat and tools** — multiple conversations, streaming output, model switching, plus web search, page fetching and image generation sharing one tool loop with MCP.
+- **Generation and assets** — OpenAI-compatible image generation, MiniMax / Grok async video jobs, and workspaces that accept uploads, zips and GitHub archives.
+- **Teams and automation** — agent teams, Skills / Rules, notes, tasks, memories and Cron automations.
+- **Accounts and billing** — email-code sign-in, micro-unit billing, an OpenAI-compatible `/v1` gateway, plans, redeem codes, zpay and NowPayments.
+
+Upstreams can be connected in three independent ways:
+
+- **Guest** — talk to any OpenAI-compatible endpoint directly with your own base URL and key.
+- **sub2api** — sign in to sub2api, list and switch keys, toggle models per key.
+- **Pika Cloud** — sign in to sync cloud models and credits; every request is metered through `/v1`.
+
+> Self-hosting means the database, object storage, upstream channels and payment account are yours to prepare. The repo ships the implementation and deployment path, not model credits.
 
 ## Features
 
-### User surface
-
-- Chat: multiple conversations, streaming output, model switching, Markdown / code highlighting
-- Built-in tools: web search (`BRAVE_API_KEY`), page fetching and image generation; shares the MCP tool loop with permission tiers
-- Three connection modes
-  - Guest: connect directly to any OpenAI-compatible endpoint with your own base URL and key
-  - sub2api: sign in to sub2api, list and switch keys, toggle models per key
-  - Pika Cloud: sign in to sync cloud models and credits, metered through the `/v1` gateway
-- Image and video: OpenAI-compatible image generation, MiniMax / Grok async video jobs advanced by Cron
-- Workspaces: upload files, extract zips, import GitHub archives, browse and download
-- Local workspace (desktop): browse/edit files, run PATH or explicit shell commands and create per-task git worktrees inside a confined directory; unavailable on mobile and in the browser
-- Skills / Rules / MCP / SkillHub: enabled rules and skills are injected into the system prompt; MCP tools participate in chat
-- Workbench: notes, tasks, memories, automations (Cron)
-- Agent teams: multi-role goal decomposition, parallel execution, run history and cost
-- Billing: plans, custom top-up, redeem codes, order history; admins can confirm payments manually
-- Light/dark theme and Chinese/English switching
-
-### Admin surface
-
-- Dashboard, user management, balance adjustment, group multipliers
-- Upstream channel CRUD with connectivity test, model and price CRUD
-- Plans, redeem codes, usage logs, site settings
-- Payment orders and manual confirmation; zpay and NowPayments callbacks
-
-## Stack
-
-| Layer | Choice |
+| Module | Capability |
 | --- | --- |
-| Frontend | React 19, React Router 7, Chakra UI v3, TanStack Query, zustand |
-| Clients | Tauri 2 (Windows / macOS / Linux / Android / iOS) |
-| Backend | Cloudflare Workers, Hono, REST + SSE |
-| Data | Kysely with D1 (default) or PostgreSQL |
-| Storage | R2 or any S3-compatible bucket (aws4fetch) |
-| Auth | JWT access + refresh; user API keys stored as SHA-256 only |
-| Billing | Integer micro-CNY (1 CNY = 1,000,000) |
+| **Chat** | Multiple conversations, streaming output, model switching, Markdown and code highlighting |
+| **Built-in tools** | Web search (`BRAVE_API_KEY`), page fetching and image generation; shares its tool loop with MCP and runs under permission tiers |
+| **Connection modes** | Guest direct connect, sub2api key switching, Pika Cloud credits — all on the same chat UI |
+| **Image and video** | OpenAI-compatible image generation and MiniMax / Grok async video jobs advanced by Cron |
+| **Workspaces** | Upload files, extract zips, import GitHub archives, browse and download |
+| **Local workspace** | Desktop only: browse/edit files, run PATH commands or explicit shell commands and create per-task git worktrees inside a confined directory |
+| **Skills / MCP** | Skills, Rules, MCP and SkillHub; enabled content is injected into the system prompt and MCP tools join the chat |
+| **Workbench** | Notes, tasks, memories and Cron automations |
+| **Agent teams** | Multi-role goal decomposition, parallel execution, run history and cost |
+| **Billing** | Plans, custom top-up, redeem codes, order history; admins can confirm payments manually |
+| **Admin console** | Dashboard, users and balances, group multipliers, channels and models, plans and codes, usage logs, site settings, payment orders |
 
-## Layout
+<details>
+<summary><strong>How the pieces fit together</strong> (click to expand)</summary>
 
-```
-packages/
-  workers/    # Hono Worker: /api/*, /v1/*, Cron
-  frontend/   # React Router SPA + Tauri shell
-docs/         # screenshots and notes
-```
+- Money is stored as integer micro-units, 1 CNY = 1,000,000, and converted only for display — no floating point drift.
+- Charges consume subscription quota first and balance second, writing both a usage log and a ledger entry; payment callbacks fulfil orders idempotently.
+- Upstream channel keys are encrypted with AES-GCM; user API keys are stored as SHA-256 plus the `sk-pika-` prefix, with the plaintext shown once at creation.
+- Built-in tools and MCP tools run through the same loop; permission tiers decide which tools a conversation may use.
+- Enabled Rules / Skills are injected into the system prompt and stop applying on the next turn once disabled.
+- Video jobs are asynchronous: the row is created first, then Cron advances the state every 6 hours.
+- The desktop local workspace confines files and commands to the app data directory: direct execution accepts PATH program names only, shell mode must be typed explicitly, and git worktrees live under `.worktrees/`.
 
-## Local development
+</details>
 
-Requirements: Node.js 22, pnpm 10, Rust (desktop only), a Wrangler login (deploy only).
+## Workflow
+
+1. **Deploy the cloud side** — prepare D1 (or PostgreSQL) and R2 (or S3), set secrets, run migrations and deploy the Worker.
+2. **Create the admin** — register the first account, or pin the address with `ADMIN_EMAIL`; it becomes an admin automatically.
+3. **Configure upstreams** — add channels under “Admin → Channels / Models”, test connectivity and set pricing and capabilities.
+4. **Connect a client** — pick guest, sub2api or Pika Cloud; desktop can additionally open the local workspace.
+5. **Use it** — chat, image and video generation, agent teams, workspaces and the workbench.
+6. **Operate** — plans and redeem codes, order confirmation, usage and balance review.
+
+## Quick start
+
+### Build from source
+
+Requirements: Node.js 22, pnpm 10, Rust (desktop only) and a Wrangler login (deploy only).
 
 ```bash
+git clone https://github.com/PIKACHUIM/PikaAIAgent.git
+cd PikaAIAgent
 pnpm install
+
+pnpm --filter workers db:migrate:local
 pnpm dev:workers     # http://127.0.0.1:8787
 pnpm dev:frontend    # http://localhost:5173
 ```
 
-Apply local migrations before the first Worker start:
+Run `dev:workers` and `dev:frontend` in separate terminals; the root `pnpm dev` starts both with `&` and only works under bash.
 
-```bash
-pnpm --filter workers db:migrate:local
-```
-
-The first registered user (or the `ADMIN_EMAIL` account) becomes an admin.
+The first registered user (or the `ADMIN_EMAIL` address) becomes an admin.
 
 ### Debugging in VS Code
 
-`.vscode/launch.json` and `.vscode/tasks.json` ship with the repo; press `F5` and pick a configuration:
+`.vscode/launch.json` and `.vscode/tasks.json` ship with the repo; press `F5` and pick a configuration.
+
+<details>
+<summary><strong>Configurations and tasks</strong></summary>
 
 | Configuration | What it does |
 | --- | --- |
@@ -87,17 +122,30 @@ Handy tasks (`Ctrl+Shift+B` or `Tasks: Run Task`): `dev: full stack`, `dev: work
 
 Worker breakpoints rely on the CDP port opened by `wrangler dev --inspector-port 9229`; keep the port in `launch.json` in sync if you change it. Wrangler bundles the Worker to `.wrangler/tmp/dev-*/index.js` with a source map, so set breakpoints in `packages/workers/src`.
 
-### Blank window troubleshooting
+</details>
 
-Launching `app.exe` from a sandboxed IDE terminal (for example an agent session) can produce a plain white window with no `msedgewebview2.exe --type=renderer` process: the terminal injects an unsigned DLL into the WebView2 process and Windows Code Integrity blocks it. Start the app through the system launcher instead:
+### First run
 
-```powershell
-powershell -File scripts/start-client.ps1
+1. Add an upstream and models under “Admin → Channels / Models”; without them chat and generation have nothing to call.
+2. Set prices and group multipliers; create a plan or redeem code if you want top-ups.
+3. Connect the client through guest, sub2api or Pika Cloud.
+4. Confirm the selected models advertise image or video capability before using generation.
+
+## Billing and gateway
+
+- Amounts are integers in micro-CNY, 1 CNY = 1,000,000.
+- Users are billed through their group multiplier; admins are fixed at 1.0. A request is rejected when both balance and subscription quota are empty.
+- `/v1` is the OpenAI-compatible gateway, authenticated with a user key prefixed `sk-pika-`. It serves `/v1/models`, `/v1/chat/completions`, `/v1/images/generations` and `/v1/videos/generations`.
+- Failed upstream calls fail over across channels; billing and the usage log only happen after success.
+
+```bash
+curl https://<your-domain>/v1/chat/completions \
+  -H "Authorization: Bearer sk-pika-..." \
+  -H "Content-Type: application/json" \
+  -d '{"model":"<model-name>","messages":[{"role":"user","content":"hello"}],"stream":true}'
 ```
 
-The script starts `packages/frontend/src-tauri/target/release/app.exe` through `explorer.exe`, which is equivalent to double-clicking it in the Start menu.
-
-### Environment
+## Environment
 
 Set these in `packages/workers/.dev.vars` locally, or via `wrangler secret put` in production:
 
@@ -129,30 +177,39 @@ pnpm test        # vitest: billing, crypto, MD5, zpay signing, connection modes 
 ## Deploy
 
 1. Build the frontend: `pnpm build:frontend`
-2. Apply remote migrations: `pnpm --filter workers db:migrate:remote`
+2. Apply remote migrations: `pnpm --filter workers db:migrate:remote` (`pnpm --filter workers db:migrate:pg` for PostgreSQL)
 3. Set secrets: `cd packages/workers && npx wrangler secret put JWT_SECRET` (repeat for the rest)
 4. Deploy: `pnpm --filter workers deploy`
 5. Smoke test: `bash scripts/smoke-prod.sh https://<your-domain>`
 
-The `database_id` in `packages/workers/wrangler.jsonc` must be the real D1 database ID (the placeholder fails the deploy).
-`/api/*` and `/v1/*` are served by the Worker; everything else falls back to static assets.
+The `database_id` in `packages/workers/wrangler.jsonc` must point at your own D1 database (`npx wrangler d1 create pika-ai`); the Worker is named `aiagents-work`. `/api/*` and `/v1/*` are served by the Worker, everything else falls back to the frontend assets.
 
-Before going live:
+<details>
+<summary><strong>Before going live</strong> (click to expand)</summary>
 
-- Verification codes prefer the Cloudflare Email Service `send_email` binding (`EMAIL`) and fall back to `PLUNK_API_KEY`; with neither configured the codes are only printed to Worker logs (`npx wrangler tail`) and real users cannot sign up.
-  `52pika.com` already has Email Sending enabled, and `wrangler.jsonc` declares both the binding and the sender, so no third-party API key is needed:
+- **Email** — verification codes prefer the Cloudflare Email Service `send_email` binding (`EMAIL`) and fall back to `PLUNK_API_KEY`; with neither configured the codes are only printed to Worker logs (`npx wrangler tail`) and real users cannot sign up.
+- **Admin** — the first registered user becomes the admin; afterwards `ADMIN_EMAIL` can pin the admin address.
+- **Models** — add an upstream channel and models in “Admin → Channels / Models” before chatting or generating media.
+- **Domain** — `workers.dev` is unreachable on some networks; bind a Custom Domain on your own zone (needs DNS edit permission).
+- **Health** — `/api/health` probes D1 and only reports `"db":"ok"` when the database is reachable.
 
-  ```jsonc
-  "vars": { "MAIL_FROM": "noreply@52pika.com" },
-  "send_email": [{ "name": "EMAIL", "allowed_sender_addresses": ["noreply@52pika.com"] }]
-  ```
+</details>
 
-  For a new domain: `cd packages/workers && npx wrangler email sending enable <domain>` (it writes SPF/DKIM/MX), update `MAIL_FROM` plus `allowed_sender_addresses`, redeploy, then confirm `Enabled: true` and `DKIM selector: cf-bounce` via `npx wrangler email sending settings <domain>`.
-  Verified in production: the code mail sent by the signup endpoint carries a `d=52pika.com` DKIM signature (`dkim=pass`, `dmarc=pass`) and the received code completes `/api/auth/verify`.
-- The first registered user becomes the admin; afterwards `ADMIN_EMAIL` can pin the admin address.
-- Add an upstream channel and models in “Admin → Channels / Models” before chatting or generating media.
-- `workers.dev` is unreachable on some networks; bind a Custom Domain on your own zone (needs DNS edit permission).
-- `/api/health` probes D1 and only reports `"db":"ok"` when the database is reachable.
+<details>
+<summary><strong>Cloudflare Email Sending setup</strong></summary>
+
+`52pika.com` already has Email Sending enabled, and `wrangler.jsonc` declares both the binding and the sender, so no third-party API key is needed:
+
+```jsonc
+"vars": { "MAIL_FROM": "noreply@52pika.com" },
+"send_email": [{ "name": "EMAIL", "allowed_sender_addresses": ["noreply@52pika.com"] }]
+```
+
+For a new domain: `cd packages/workers && npx wrangler email sending enable <domain>` (it writes SPF/DKIM/MX), update `MAIL_FROM` plus `allowed_sender_addresses`, redeploy, then confirm `Enabled: true` and `DKIM selector: cf-bounce` via `npx wrangler email sending settings <domain>`.
+
+Verified in production: the code mail sent by the signup endpoint carries a `d=52pika.com` DKIM signature (`dkim=pass`, `dmarc=pass`) and the received code completes `/api/auth/verify`.
+
+</details>
 
 ## Packaging
 
@@ -163,9 +220,12 @@ pnpm tauri android build  # Android (requires SDK/NDK)
 pnpm tauri ios build      # iOS (requires Xcode and signing)
 ```
 
-iOS builds require `@tauri-apps/cli` >= 2.5.0: 2.3.x generated an Xcode project with the `arm64-sim` architecture, which fails on Xcode 16.3+ with `clang: error: version '-sim' in target triple ... is invalid`. Delete `src-tauri/gen/apple` and re-run `pnpm tauri ios init` if an old project exists.
+<details>
+<summary><strong>Platform requirements and CI</strong> (click to expand)</summary>
 
-Android builds were verified with JDK 21, Android SDK `platforms;android-34` + `build-tools;34.0.0` and `ndk;27.0.12077973`:
+**iOS** requires `@tauri-apps/cli` >= 2.5.0. 2.3.x generated an Xcode project with the `arm64-sim` architecture, which fails on Xcode 16.3+ with `clang: error: version '-sim' in target triple ... is invalid`. Delete `src-tauri/gen/apple` and re-run `pnpm tauri ios init` if an old project exists.
+
+**Android** was verified with JDK 21, Android SDK `platforms;android-34` + `build-tools;34.0.0` and `ndk;27.0.12077973`:
 
 ```bash
 export JAVA_HOME=/path/to/jdk-21
@@ -176,18 +236,37 @@ cd packages/frontend && pnpm tauri android build --apk
 
 The APK lands in `src-tauri/gen/android/app/build/outputs/apk/universal/release/`. Without `src-tauri/gen/android/keystore.properties`, the release variant falls back to the debug key so the APK is installable; for store releases create that file (gitignored) with `storeFile` / `storePassword` / `keyAlias` / `keyPassword`.
 
-On Windows, `tauri android build` needs Developer Mode for symlinks. Without it, build each ABI with `cargo build --release --target <abi>` (setting `CARGO_TARGET_<ABI>_LINKER`, `CC_<abi>`, `AR_<abi>`, `WRY_ANDROID_PACKAGE=com.pika.ai`, `WRY_ANDROID_LIBRARY=app_lib`, `TAURI_ANDROID_PROJECT_PATH=<abs>/src-tauri/gen/android`), copy `libapp_lib.so` into `gen/android/app/src/main/jniLibs/<abi>/`, then run `./gradlew :app:assembleUniversalRelease` with the `rustBuild*Release` tasks excluded.
+On Windows, `tauri android build` needs Developer Mode for symlinks. Without it, build each ABI manually (setting `CARGO_TARGET_<ABI>_LINKER`, `CC_<abi>`, `AR_<abi>`, `WRY_ANDROID_PACKAGE=com.pika.ai`, `WRY_ANDROID_LIBRARY=app_lib`, `TAURI_ANDROID_PROJECT_PATH=<abs>/src-tauri/gen/android`), copy `libapp_lib.so` into `gen/android/app/src/main/jniLibs/<abi>/`, then run `./gradlew :app:assembleUniversalRelease` with the `rustBuild*Release` tasks excluded.
 
-GitHub Actions:
+**GitHub Actions**:
 
-- `.github/workflows/ci.yml`: typecheck, unit tests and a frontend build
-- `.github/workflows/release.yml`: on `v*` tags, build macOS (arm64/x64), Linux and Windows bundles and attach them to a draft release with `gh release upload` (no `tauri-action` dependency). Both macOS entries run on `macos-15-intel`: this account cannot be provisioned arm64 hosted runners (`macos-14`/`macos-15` are cancelled with `The configuration 'macos-14-arm64-us-default' is not supported`), while cross-compiling the arm64 target on an Intel host works
-- `.github/workflows/android.yml` / `ios.yml`: manual; the Android job installs SDK 34, build-tools 34.0.0 and NDK 27 itself and produces an APK (`ANDROID_HOME` and `ANDROID_SDK_ROOT` must point at the same directory or Gradle aborts). The iOS job runs on `macos-15-intel` with a pre-26 Xcode and `--target x86_64` to produce an unsigned simulator `.app`: on Intel hosts Tauri CLI 2.5's `xcode-script` only compiles the `x86_64-apple-ios` static library, while the xcodegen project defaults to `ARCHS = (arm64, x86_64)`, so the arm64 slice always fails with `ld: library 'app' not found`; the workflow therefore pins `ARCHS` to `(x86_64)` after `ios init` (the artifact is an x86_64 simulator bundle, run through Rosetta on Apple Silicon). `arm64-sim` fails on Xcode 26 with `invalid target triple`; device installs still need Apple signing
-- `.github/workflows/deploy.yml`: manual, verifies the D1 binding, builds the frontend, applies remote migrations, deploys the Worker and runs `scripts/smoke-prod.sh` (requires `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, optional `PROD_URL`; missing credentials fail fast in the "Check Cloudflare credentials" step)
+- `.github/workflows/ci.yml` — typecheck, unit tests and a frontend build
+- `.github/workflows/release.yml` — on `v*` tags, build macOS (arm64/x64), Linux and Windows bundles and attach them to a draft release with `gh release upload`. Both macOS entries run on `macos-15-intel`: this account cannot be provisioned arm64 hosted runners (`macos-14` / `macos-15` are cancelled with `The configuration 'macos-14-arm64-us-default' is not supported`), while cross-compiling the arm64 target on an Intel host works
+- `.github/workflows/android.yml` / `ios.yml` — manual. The Android job installs SDK 34, build-tools 34.0.0 and NDK 27 itself and produces an APK (`ANDROID_HOME` and `ANDROID_SDK_ROOT` must point at the same directory). The iOS job runs on `macos-15-intel` with a pre-26 Xcode and `--target x86_64` to produce an unsigned simulator `.app`: on Intel hosts Tauri CLI 2.5's `xcode-script` only compiles the `x86_64-apple-ios` static library, while the xcodegen project defaults to `ARCHS = (arm64, x86_64)`, so the arm64 slice always fails with `ld: library 'app' not found`; the workflow therefore pins `ARCHS` to `(x86_64)` after `ios init`
+- `.github/workflows/deploy.yml` — manual; verifies the D1 binding, builds the frontend, applies remote migrations, deploys the Worker and runs `scripts/smoke-prod.sh` (requires `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, optional `PROD_URL`)
 
-Android APKs are installable out of the box via the debug-key fallback; iOS builds still require a macOS runner with Xcode and signing certificates.
+Archive local artifacts in the repo-root `dist/` folder (gitignored): `pika-ai-windows-<ver>-setup.exe`, `pika-ai-windows-<ver>.msi`, `pika-ai-windows-<ver>-portable.exe`, `pika-ai-android-<ver>.apk`, `pika-ai-macos-<ver>-arm64.dmg`, `pika-ai-macos-<ver>-x64.dmg`, `pika-ai-ios-<ver>-simulator.zip`.
 
-Archive local artifacts in the repo-root `dist/` folder (gitignored): `pika-ai-windows-<ver>-setup.exe`, `pika-ai-windows-<ver>.msi`, `pika-ai-windows-<ver>-portable.exe`, `pika-ai-android-<ver>.apk`, `pika-ai-macos-<ver>-arm64.dmg`, `pika-ai-macos-<ver>-x64.dmg`, `pika-ai-ios-<ver>-simulator.zip`. iOS output cannot be cross-compiled from Windows.
+</details>
+
+## Layout
+
+```text
+packages/
+├─ workers/          Hono Worker: /api/*, /v1/*, Cron and migrations
+│  ├─ src/routes/    auth, chat, agents, media, payments, gateway, admin
+│  ├─ src/services/  billing, upstream, tool loop, MCP, media jobs
+│  └─ migrations/    D1 / PostgreSQL migrations
+├─ frontend/
+│  ├─ app/routes/    chat, connect, media, skills, workbench, admin
+│  └─ src-tauri/     Tauri shell, icons and mobile projects
+assets/branding/     Brand assets (SVG / PNG)
+docs/                Screenshots
+scripts/             Smoke test and client launcher
+.github/workflows/   CI, release and deploy
+```
+
+`packages/golang` and `packages/nodejs` are reserved placeholders with no implementation yet.
 
 ## API map
 
@@ -205,8 +284,39 @@ Archive local artifacts in the repo-root `dist/` folder (gitignored): `pika-ai-w
 | `/api/admin` | Admin console |
 | `/v1` | OpenAI-compatible gateway (`sk-pika-` key auth) |
 
+## Notes
+
+<details>
+<summary>Click to expand</summary>
+
+- **Permissions** — the admin console, channels and payment actions are admin-only; the desktop local workspace needs access to the app data directory.
+- **Email** — without Email Sending or `PLUNK_API_KEY`, verification codes only appear in Worker logs and signup stalls.
+- **Models** — channels and models must be configured manually; retire a model in the console when the upstream drops it, otherwise the gateway returns upstream errors.
+- **Domain** — `workers.dev` is not directly reachable on some networks; use a Custom Domain in production.
+- **Blank desktop window** — launching `app.exe` from a sandboxed IDE terminal (for example an agent session) can produce a plain white window with no `msedgewebview2.exe --type=renderer` process: the terminal injects an unsigned DLL into the WebView2 process and Windows Code Integrity blocks it. Start the app through the system launcher instead:
+
+  ```powershell
+  powershell -File scripts/start-client.ps1
+  ```
+
+  The script starts `packages/frontend/src-tauri/target/release/app.exe` through `explorer.exe`, equivalent to double-clicking it in the Start menu.
+- **Platform coverage** — Windows is the most thoroughly validated desktop target; macOS / Linux builds, icons and system integration are not fully verified on hardware. iOS artifacts need a macOS runner with Xcode and cannot be cross-compiled locally.
+- **Billing** — top-ups and orders are authoritative in the database; reconcile against the payment provider before confirming an order manually.
+
+</details>
+
 ## Security notes
 
-- Upstream channel keys are encrypted with AES-GCM; user API keys are stored only as hashes plus a prefix
-- Payment callbacks verify signature and amount; fulfilment is idempotent
-- Cloud workspaces only store and browse files; the desktop local workspace confines files and commands to the app data directory: direct execution accepts PATH program names only, shell mode is explicit, and both run with a confined cwd; git worktrees live under `.worktrees/`
+- Upstream channel keys are encrypted with AES-GCM; user API keys are stored only as hashes plus a prefix.
+- Payment callbacks verify signature and amount; fulfilment is idempotent.
+- Cloud workspaces only store and browse files; the desktop local workspace confines files and commands to the app data directory: direct execution accepts PATH program names only, shell mode is explicit, both run with a confined cwd, and git worktrees live under `.worktrees/`.
+- Guest mode keeps the base URL and key locally and never uploads them; Pika Cloud requests are metered through `/v1`.
+
+## Related projects
+
+- [Cloudflare Workers](https://developers.cloudflare.com/workers/) — runtime, D1, R2 and Cron
+- [Hono](https://hono.dev/) — HTTP framework on Workers
+- [Tauri](https://tauri.app/) — desktop and mobile shell
+- [React Router](https://reactrouter.com/) — routing and SSR build
+- [Chakra UI](https://chakra-ui.com/) — components and theming
+- [Kysely](https://kysely.dev/) — typed queries for D1 and PostgreSQL
