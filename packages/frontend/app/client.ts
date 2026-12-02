@@ -48,6 +48,8 @@ configureAuth({
 		}
 	},
 	onLogout: () => {
+		// 免登录模式没有云端会话，接口 401 不应把用户踢出本地模式
+		if (useAuthStore.getState().guest) return;
 		useAuthStore.getState().signOut();
 		if (
 			typeof window !== "undefined" &&

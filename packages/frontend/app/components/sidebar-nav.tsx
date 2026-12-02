@@ -52,13 +52,15 @@ const NAV_ITEMS: Array<{
 	labelKey: I18nKey;
 	icon: IconType;
 	adminOnly?: boolean;
+	/** 需要 Pika 云端账号，免登录模式下隐藏 */
+	accountOnly?: boolean;
 }> = [
 	{ to: "/settings", labelKey: "menu.settings", icon: LuSettings },
 	{ to: "/workbench", labelKey: "menu.workbench", icon: LuListTodo },
 	{ to: "/workspaces", labelKey: "menu.workspaces", icon: LuFolderKanban },
 	{ to: "/skills", labelKey: "menu.skills", icon: LuPuzzle },
 	{ to: "/agents", labelKey: "menu.agents", icon: LuUsers },
-	{ to: "/recharge", labelKey: "menu.recharge", icon: LuCreditCard },
+	{ to: "/recharge", labelKey: "menu.recharge", icon: LuCreditCard, accountOnly: true },
 	{ to: "/local", labelKey: "menu.local", icon: LuFolderOpen },
 	{ to: "/media", labelKey: "menu.media", icon: LuImage },
 	{ to: "/connect", labelKey: "menu.connect", icon: LuCable },
@@ -127,6 +129,7 @@ export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
 	const navigate = useNavigate();
 	const { pathname } = useLocation();
 	const user = useAuthStore((state) => state.user);
+	const guest = useAuthStore((state) => state.guest);
 	const lang = useLangStore((state) => state.lang);
 	const toggleLang = useLangStore((state) => state.toggleLang);
 	const { colorMode, toggleColorMode } = useColorMode();
@@ -226,9 +229,11 @@ export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
 						maxH="max(8rem, calc(100dvh - 24rem))"
 						css={{ scrollbarWidth: "thin" }}
 					>
-						{NAV_ITEMS.filter(
-							(item) => !item.adminOnly || user?.role === "admin",
-						).map((item) => (
+						{NAV_ITEMS.filter((item) => {
+							if (item.adminOnly && user?.role !== "admin") return false;
+							if (item.accountOnly && guest) return false;
+							return true;
+						}).map((item) => (
 							<SidebarNavItem
 								key={item.to}
 								icon={item.icon}

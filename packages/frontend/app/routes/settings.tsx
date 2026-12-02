@@ -13,13 +13,19 @@ import {
 	VStack,
 } from "@chakra-ui/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "react-router";
+import { Link, redirect } from "react-router";
 import { api } from "~/client";
 import { mapUser } from "~/client";
 import { useAuthStore } from "~/stores/auth";
 import { useModelsStore } from "~/stores/models";
 import { useConnectionStore } from "~/stores/connection";
 import { toaster } from "~/components/ui/toaster";
+
+/** 免登录模式没有云端账号，设置页直接去连接设置 */
+export function clientLoader() {
+	if (useAuthStore.getState().guest) return redirect("/connect");
+	return null;
+}
 
 function formatMicros(micros: number): string {
 	return `¥${(micros / 1_000_000).toFixed(4)}`;

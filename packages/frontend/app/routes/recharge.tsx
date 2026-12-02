@@ -11,11 +11,17 @@ import {
 	VStack,
 } from "@chakra-ui/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "react-router";
+import { Link, redirect } from "react-router";
 import { api } from "~/client";
 import { useAuthStore } from "~/stores/auth";
 import { toaster } from "~/components/ui/toaster";
 import { useT } from "~/lib/i18n";
+
+/** 免登录模式没有云端余额，充值页直接去连接设置 */
+export function clientLoader() {
+	if (useAuthStore.getState().guest) return redirect("/connect");
+	return null;
+}
 
 function yuan(micros: number) {
 	return `¥${(micros / 1_000_000).toFixed(2)}`;
