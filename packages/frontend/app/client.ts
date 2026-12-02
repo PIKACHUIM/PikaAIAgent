@@ -15,13 +15,15 @@ import {
 import { Feature } from "~/enums";
 import { useAuthStore } from "~/stores/auth";
 import { useModelsStore } from "~/stores/models";
+import { useConversationsStore } from "~/stores/conversations";
+import { useMessagesStore } from "~/stores/messages";
 import { useConnectionStore, type ConnectionProfile } from "~/stores/connection";
 import {
 	listProviderModels,
 	providerGenerateImage,
 	streamProviderChat,
 } from "~/lib/provider";
-import { setApiBase } from "~/lib/api";
+import { setApiBase, getDisplayApiBase } from "~/lib/api";
 import type {
 	ChatFile,
 	Conversation,
@@ -176,19 +178,48 @@ export interface StreamChunk {
 	runningFeature?: number;
 }
 
+/** 免登录模式（本地 API / sub2api）：没有云端账号，数据全部落在本地 store */
+export function isLocalMode(): boolean {
+	return useAuthStore.getState().guest;
+}
+
+function newLocalConversation(title?: string): Conversation {
+	const now = new Date().toISOString();
+	return {
+		id: crypto.randomUUID(),
+		userId: "local",
+		title: title?.trim().slice(0, 40) || "新对话",
+		starred: false,
+		createdAt: now,
+		updatedAt: now,
+	};
+}
+
 export const chatClient = {
 	async listConversations(_args: Record<string, never> = {}) {
+		if (isLocalMode()) {
+			return { conversations: useConversationsStore.getState().conversations };
+		}
 		const res = await api.listConversations();
 		return { conversations: res.conversations.map(mapConversation) };
 	},
 
 	async createConversation(args: { initialMessage?: string }) {
+		if (isLocalMode()) {
+			// 由调用方（home）加入 store，避免重复插入
+			return { conversation: newLocalConversation(args.initialMessage) };
+		}
 		const title = args.initialMessage?.slice(0, 40);
 		const res = await api.createConversation(title);
 		return { conversation: mapConversation(res.conversation) };
 	},
 
 	async listMessages(args: { conversationId: string }) {
+		if (isLocalMode()) {
+			return {
+				messages: useMessagesStore.getState().messagesMap[args.conversationId] ?? [],
+			};
+		}
 		const res = await api.getConversation(args.conversationId);
 		return { messages: res.messages.map(mapMessage) };
 	},
@@ -199,6 +230,21 @@ export const chatClient = {
 		starred?: boolean;
 		conversation?: unknown;
 	}) {
+		if (isLocalMode()) {
+			const list = useConversationsStore.getState().conversations;
+			const existing = list.find((c) => c.id === args.conversationId);
+			if (!existing) throw new Error("对话不存在");
+			const updated: Conversation = {
+				...existing,
+				title: args.title ?? existing.title,
+				starred: args.starred ?? existing.starred,
+				updatedAt: new Date().toISOString(),
+			};
+			useConversationsStore
+				.getState()
+				.setConversations(list.map((c) => (c.id === updated.id ? updated : c)));
+			return { conversation: updated };
+		}
 		const res = await api.patchConversation(args.conversationId, {
 			title: args.title,
 			starred: args.starred,
@@ -207,10 +253,27 @@ export const chatClient = {
 	},
 
 	async deleteConversation(args: { conversationId: string }) {
+		if (isLocalMode()) {
+			useConversationsStore.getState().removeConversation(args.conversationId);
+			useMessagesStore.getState().clearConversation(args.conversationId);
+			return { ok: true };
+		}
 		return api.deleteConversation(args.conversationId);
 	},
 
 	async deleteMessage(args: { messageId: string }) {
+		if (isLocalMode()) {
+			const map = useMessagesStore.getState().messagesMap;
+			for (const [conversationId, messages] of Object.entries(map)) {
+				if (messages.some((m) => m.id === args.messageId)) {
+					useMessagesStore
+						.getState()
+						.removeMessage(conversationId, args.messageId);
+					break;
+				}
+			}
+			return { ok: true };
+		}
 		return api.deleteMessage(args.messageId);
 	},
 
@@ -222,6 +285,12 @@ export const chatClient = {
 		const conn = useConnectionStore.getState().active();
 		const useProvider = Boolean(conn && conn.mode !== "pika") && Boolean(providerKey(conn!));
 		const wantsImage = req.features?.includes(Feature.GENERATE_IMAGE);
+
+		if (!useProvider && isLocalMode()) {
+			throw new Error(
+				"免登录模式还没有可用的 API 配置，请在「设置 → 连接设置」中填写接口地址与密钥",
+			);
+		}
 
 		if (useProvider) {
 			const profile = conn!;
@@ -245,7 +314,6 @@ export const chatClient = {
 				useModelsStore.getState().selectedModel ??
 				models.find((m) => m.capabilities?.chat)?.name;
 			if (!model) throw new Error("第三方服务没有可用模型，请先在连接设置中刷新模型");
-			const { useMessagesStore } = await import("~/stores/messages");
 			const history =
 				useMessagesStore.getState().messagesMap[req.conversationId] ?? [];
 			const messages = [
@@ -380,7 +448,15 @@ export const authClient = {
 
 	async getLoginQrCode(_args: Record<string, never> = {}) {
 		const res = await api.qrCreate();
-		return { qrCodeId: res.content, content: res.content, expiresIn: res.expires_in };
+		// 二维码内容指向浏览器授权页：手机扫码后用已登录的网页确认，APP 再消费换取 token
+		const base = getDisplayApiBase().replace(/\/+$/, "");
+		const qrUrl = `${base}/qr?c=${encodeURIComponent(res.content)}`;
+		return {
+			qrCodeId: res.content,
+			content: res.content,
+			qrUrl,
+			expiresIn: res.expires_in,
+		};
 	},
 
 	async checkQrCodeLoginStatus(args: { qrCodeId?: string; content?: string }) {

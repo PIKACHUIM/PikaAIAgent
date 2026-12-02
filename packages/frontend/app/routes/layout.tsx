@@ -53,8 +53,9 @@ import { useAuthStore } from "~/stores/auth";
 
 export async function clientLoader({ params }: ClientLoaderFunctionArgs) {
 	try {
-		const token = useAuthStore.getState().token;
-		if (!token) {
+		const { token, guest } = useAuthStore.getState();
+		// 免登录模式（本地 API / sub2api）没有云端 token，同样放行
+		if (!token && !guest) {
 			return redirect("/signin");
 		}
 		useChatStore

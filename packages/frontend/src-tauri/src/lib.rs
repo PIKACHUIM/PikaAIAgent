@@ -252,6 +252,44 @@ fn local_git_worktree(app: tauri::AppHandle, name: String) -> Result<String, Str
   Ok(format!(".worktrees/{safe}"))
 }
 
+fn validate_external_url(url: &str) -> Result<&str, String> {
+  let target = url.trim();
+  if target.len() > 2048 {
+    return Err("链接过长".into());
+  }
+  if !(target.starts_with("https://") || target.starts_with("http://")) {
+    return Err("只允许打开 http/https 链接".into());
+  }
+  Ok(target)
+}
+
+/// 用系统默认浏览器打开链接（扫码登录的授权页）
+#[tauri::command]
+fn open_external(url: String) -> Result<(), String> {
+  let target = validate_external_url(&url)?;
+  #[cfg(any(target_os = "android", target_os = "ios"))]
+  {
+    let _ = target;
+    return Err("移动端请直接在浏览器中打开".into());
+  }
+  #[cfg(not(any(target_os = "android", target_os = "ios")))]
+  {
+    #[cfg(target_os = "windows")]
+    let status = std::process::Command::new("cmd")
+      .args(["/C", "start", "", target])
+      .status();
+    #[cfg(target_os = "macos")]
+    let status = std::process::Command::new("open").arg(target).status();
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let status = std::process::Command::new("xdg-open").arg(target).status();
+    let status = status.map_err(|e| format!("无法打开浏览器：{e}"))?;
+    if !status.success() {
+      return Err("浏览器返回非零状态".into());
+    }
+    Ok(())
+  }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
   tauri::Builder::default()
@@ -262,7 +300,8 @@ pub fn run() {
       local_write_file,
       local_run_command,
       local_run_shell,
-      local_git_worktree
+      local_git_worktree,
+      open_external
     ])
     .setup(|app| {
       #[cfg(mobile)]
@@ -311,5 +350,17 @@ mod tests {
   fn rejects_absolute_paths() {
     let root = std::env::temp_dir();
     assert!(normalize_join(&root, "C:/Windows/win.ini").is_err());
+  }
+
+  #[test]
+  fn validates_external_urls() {
+    assert_eq!(
+      super::validate_external_url("https://example.com/qr?c=abc").unwrap(),
+      "https://example.com/qr?c=abc"
+    );
+    assert!(super::validate_external_url("http://localhost:5173/qr").is_ok());
+    assert!(super::validate_external_url("javascript:alert(1)").is_err());
+    assert!(super::validate_external_url("file:///C:/Windows/win.ini").is_err());
+    assert!(super::validate_external_url("   ").is_err());
   }
 }

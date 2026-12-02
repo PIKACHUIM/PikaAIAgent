@@ -37,7 +37,6 @@ import {
 	LuUsers,
 } from "react-icons/lu";
 import { useLocation, useNavigate } from "react-router";
-import { authClient } from "~/client";
 import {
 	ConfirmLoginDialog,
 	type ConfirmLoginDialogRef,
@@ -67,6 +66,19 @@ const NAV_ITEMS: Array<{
 ];
 
 const STORAGE_KEY = "pika-sidebar-nav-open";
+
+/** 二维码现在是一个 /qr?c=xxx 授权链接，扫码后取出其中的 content */
+function extractQrContent(raw: string): string {
+	const text = raw.trim();
+	try {
+		const url = new URL(text);
+		const c = url.searchParams.get("c");
+		if (c) return c;
+	} catch {
+		/* 不是链接，按原始内容处理 */
+	}
+	return text;
+}
 
 const itemProps: ButtonProps = {
 	variant: "ghost",
@@ -161,14 +173,12 @@ export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
 				formats: [Format.QRCode],
 			});
 			if (result?.content) {
+				const qrContent = extractQrContent(result.content);
 				toaster.success({
 					title: "扫描成功",
-					description: result.content,
+					description: "请在下方确认登录",
 				});
-				await authClient.scanQrCode({
-					qrCodeId: result.content,
-				});
-				confirmLoginDialogRef.current?.open(result.content);
+				confirmLoginDialogRef.current?.open(qrContent);
 			} else {
 				toaster.error({
 					title: "扫描失败",
@@ -275,8 +285,16 @@ export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
 
 export function AccountFooter({ onNavigate }: { onNavigate?: () => void }) {
 	const user = useAuthStore((state) => state.user);
+	const guest = useAuthStore((state) => state.guest);
+	const mode = useAuthStore((state) => state.mode);
 	const navigate = useNavigate();
 	const t = useT();
+
+	const label = guest
+		? mode === "sub2api"
+			? "sub2api 模式"
+			: "本地 API 模式"
+		: (user?.username ?? "未登录");
 
 	return (
 		<Button
@@ -286,15 +304,15 @@ export function AccountFooter({ onNavigate }: { onNavigate?: () => void }) {
 			rounded="md"
 			justifyContent="start"
 			gap={2}
-			title={t("menu.settings")}
+			title={guest ? "连接设置" : t("menu.settings")}
 			onClick={() => {
 				onNavigate?.();
-				navigate("/settings", { viewTransition: true });
+				navigate(guest ? "/connect" : "/settings", { viewTransition: true });
 			}}
 		>
-			<Avatar name={user?.username} src={user?.avatar} size="xs" />
+			<Avatar name={label} src={user?.avatar} size="xs" />
 			<Text fontSize="sm" truncate>
-				{user?.username}
+				{label}
 			</Text>
 			<Icon as={LuSettings} boxSize={4} ml="auto" color="fg.muted" />
 		</Button>

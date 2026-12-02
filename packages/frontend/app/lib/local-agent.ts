@@ -21,6 +21,17 @@ export function isTauri(): boolean {
 	return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }
 
+/** 用系统浏览器打开链接：桌面端走 Rust 命令，网页端走新标签页 */
+export async function openExternal(url: string): Promise<void> {
+	const trimmed = url.trim();
+	if (!trimmed) return;
+	if (isTauri()) {
+		await invoke<void>("open_external", { url: trimmed });
+		return;
+	}
+	window.open(trimmed, "_blank", "noopener,noreferrer");
+}
+
 export const localAgent = {
 	root: () => invoke<string>("local_workspace_root"),
 	list: (path: string) => invoke<LocalEntry[]>("local_list_dir", { path }),

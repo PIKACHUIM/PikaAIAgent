@@ -48,6 +48,7 @@ import { DEFAULT_CONVERSATION_ID, useChatStore } from "~/stores/chat";
 import { useMessagesStore } from "~/stores/messages";
 import { useConversationsStore } from "~/stores/conversations";
 import { useModelsStore } from "~/stores/models";
+import { useAuthStore } from "~/stores/auth";
 import { MobileDrawer } from "~/routes/layout";
 import type { Message, SearchResult, ChatFile } from "~/types";
 import { Feature } from "~/enums";
@@ -76,11 +77,24 @@ export default function Chat() {
 	const { addConversation } = useConversationsStore();
 	const { messagesMap, addMessage, setMessages } = useMessagesStore();
 	const { models, selectedModel, selectModel, setModels } = useModelsStore();
+	const guest = useAuthStore((state) => state.guest);
 	const messages = messagesMap[initialConversationId] || [];
 
 	useQuery({
-		queryKey: ["models"],
+		queryKey: ["models", guest ? "local" : "cloud"],
 		queryFn: async () => {
+			// 免登录模式没有云端网关，模型直接来自当前连接的上游服务
+			if (useAuthStore.getState().guest) {
+				await refreshProviderModels().catch(() => undefined);
+				const local = useModelsStore.getState().models;
+				if (local.length === 0) {
+					toaster.error({
+						title: "没有可用模型",
+						description: "请在「设置 → 连接设置」中检查接口地址与密钥",
+					});
+				}
+				return local;
+			}
 			try {
 				const res = await api.models();
 				setModels(res.models);
@@ -173,6 +187,9 @@ export default function Chat() {
 
 		// Add file to form for preview
 		addFile(previewFile);
+
+		// 免登录模式没有云端文件服务，直接用本地预览地址
+		if (useAuthStore.getState().guest) return;
 
 		try {
 			// Start upload and show loading
@@ -366,6 +383,10 @@ export default function Chat() {
 		setOutput(null);
 		if (error) {
 			console.error("Error streaming chat", error);
+			toaster.error({
+				title: "对话失败",
+				description: error instanceof Error ? error.message : String(error),
+			});
 		}
 		if (data) {
 			handleAddMessage({
