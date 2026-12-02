@@ -1,0 +1,32 @@
+{
+	"editor.defaultFormatter": "biomejs.biome",
+	"editor.formatOnSave": false,
+	"[typescript]": {
+		"editor.defaultFormatter": "biomejs.biome"
+	},
+	"[typescriptreact]": {
+		"editor.defaultFormatter": "biomejs.biome"
+	},
+	"[json]": {
+		"editor.defaultFormatter": "biomejs.biome"
+	},
+	"[jsonc]": {
+		"editor.defaultFormatter": "biomejs.biome"
+	},
+	"typescript.tsdk": "node_modules/typescript/lib",
+	"rust-analyzer.linkedProjects": ["packages/frontend/src-tauri/Cargo.toml"],
+	"search.exclude": {
+		"**/node_modules": true,
+		"**/build": true,
+		"**/dist": true,
+		"**/.wrangler": true,
+		"**/target": true
+	},
+	"files.watcherExclude": {
+		"**/node_modules/**": true,
+		"**/build/**": true,
+		"**/dist/**": true,
+		"**/.wrangler/**": true,
+		"**/target/**": true
+	}
+}

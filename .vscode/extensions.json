@@ -1,0 +1,8 @@
+{
+	"recommendations": [
+		"biomejs.biome",
+		"rust-lang.rust-analyzer",
+		"vadimcn.vscode-lldb",
+		"redhat.vscode-yaml"
+	]
+}

@@ -1,0 +1,175 @@
+{
+	"version": "2.0.0",
+	"tasks": [
+		{
+			// wrangler dev 会把 Worker 打包进 .wrangler/tmp 并暴露 CDP 调试端口（默认 9229）
+			"label": "dev: workers (inspector)",
+			"type": "shell",
+			"command": "pnpm --filter workers exec wrangler dev --port 8787 --inspector-port 9229",
+			"options": {
+				"cwd": "${workspaceFolder}",
+				"env": {
+					"NO_COLOR": "1"
+				}
+			},
+			"isBackground": true,
+			"problemMatcher": {
+				"owner": "wrangler",
+				"pattern": {
+					"regexp": "^$"
+				},
+				"background": {
+					"activeOnStart": true,
+					"beginsPattern": "Starting local server|Establishing remote connection",
+					"endsPattern": "Ready on http"
+				}
+			},
+			"presentation": {
+				"group": "dev",
+				"panel": "dedicated",
+				"reveal": "always"
+			}
+		},
+		{
+			"label": "dev: workers (remote bindings)",
+			"type": "shell",
+			"command": "pnpm --filter workers exec wrangler dev --remote --port 8787",
+			"options": {
+				"cwd": "${workspaceFolder}",
+				"env": {
+					"NO_COLOR": "1"
+				}
+			},
+			"isBackground": true,
+			"problemMatcher": {
+				"owner": "wrangler",
+				"pattern": {
+					"regexp": "^$"
+				},
+				"background": {
+					"activeOnStart": true,
+					"beginsPattern": "Starting local server|Establishing remote connection",
+					"endsPattern": "Ready on http"
+				}
+			},
+			"presentation": {
+				"group": "dev",
+				"panel": "dedicated",
+				"reveal": "always"
+			}
+		},
+		{
+			"label": "dev: frontend",
+			"type": "shell",
+			"command": "pnpm --filter frontend exec react-router dev --port 5173 --strictPort",
+			"options": {
+				"cwd": "${workspaceFolder}",
+				"env": {
+					"NO_COLOR": "1"
+				}
+			},
+			"isBackground": true,
+			"problemMatcher": {
+				"owner": "vite",
+				"pattern": {
+					"regexp": "^$"
+				},
+				"background": {
+					"activeOnStart": true,
+					"beginsPattern": "VITE v|react-router dev|Re-optimizing dependencies",
+					"endsPattern": "Local:\\s+http"
+				}
+			},
+			"presentation": {
+				"group": "dev",
+				"panel": "dedicated",
+				"reveal": "always"
+			}
+		},
+		{
+			"label": "dev: full stack",
+			"dependsOrder": "parallel",
+			"dependsOn": ["dev: workers (inspector)", "dev: frontend"],
+			"problemMatcher": []
+		},
+		{
+			"label": "db: migrate local",
+			"type": "shell",
+			"command": "pnpm --filter workers db:migrate:local",
+			"options": {
+				"cwd": "${workspaceFolder}"
+			},
+			"problemMatcher": []
+		},
+		{
+			"label": "typecheck",
+			"type": "shell",
+			"command": "pnpm typecheck",
+			"options": {
+				"cwd": "${workspaceFolder}"
+			},
+			"group": {
+				"kind": "test",
+				"isDefault": false
+			},
+			"problemMatcher": ["$tsc"]
+		},
+		{
+			"label": "test",
+			"type": "shell",
+			"command": "pnpm test",
+			"options": {
+				"cwd": "${workspaceFolder}"
+			},
+			"group": {
+				"kind": "test",
+				"isDefault": true
+			},
+			"problemMatcher": []
+		},
+		{
+			"label": "build: frontend",
+			"type": "shell",
+			"command": "pnpm build:frontend",
+			"options": {
+				"cwd": "${workspaceFolder}"
+			},
+			"group": "build",
+			"problemMatcher": []
+		},
+		{
+			"label": "tauri: dev",
+			"type": "shell",
+			"command": "pnpm --filter frontend tauri dev",
+			"options": {
+				"cwd": "${workspaceFolder}"
+			},
+			"isBackground": true,
+			"problemMatcher": []
+		},
+		{
+			// Windows 下让 WebView2 开放 9222 调试端口，配合 “桌面端: 附加 WebView2” 使用
+			"label": "tauri: dev (webview debug)",
+			"type": "shell",
+			"command": "pnpm --filter frontend tauri dev",
+			"options": {
+				"cwd": "${workspaceFolder}",
+				"env": {
+					"WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS": "--remote-debugging-port=9222"
+				}
+			},
+			"isBackground": true,
+			"problemMatcher": []
+		},
+		{
+			"label": "tauri: build",
+			"type": "shell",
+			"command": "pnpm --filter frontend tauri build",
+			"options": {
+				"cwd": "${workspaceFolder}"
+			},
+			"group": "build",
+			"problemMatcher": []
+		}
+	]
+}

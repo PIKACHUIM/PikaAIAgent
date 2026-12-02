@@ -69,6 +69,24 @@ pnpm --filter workers db:migrate:local
 
 注册的第一个用户（或 `ADMIN_EMAIL` 对应邮箱）会自动成为管理员。
 
+### VS Code 调试
+
+仓库内置 `.vscode/launch.json`、`.vscode/tasks.json`，装好依赖后按 `F5` 选择配置即可：
+
+| 配置 | 作用 |
+| --- | --- |
+| `Worker: 启动并调试` | 起 `wrangler dev`（8787，inspector 9229）并附加断点，可调试 `packages/workers/src` 下的 TS |
+| `Worker: 附加（已运行）` | 复用已经在跑的 `wrangler dev` |
+| `前端: Chrome 调试（自动启动）` | 起 5173 并打开 Chrome，React 源码断点可用 |
+| `前端: Node 调试（dev server）` | 调试 react-router 的 SSR 侧 |
+| `桌面端: Tauri 调试（CodeLLDB）` | 需 CodeLLDB 扩展；先起 5173，再以 debug 版启动 `app.exe` |
+| `桌面端: 附加 WebView2（9222）` | 配合任务 `tauri: dev (webview debug)` 调试客户端内嵌页面 |
+| `全栈: Worker + 前端` | 一次启动 8787 与 5173，并同时附加 Worker 断点与 Chrome |
+
+常用任务（`Ctrl+Shift+B` 或命令面板 `Tasks: Run Task`）：`dev: full stack`、`dev: workers (inspector)`、`dev: frontend`、`db: migrate local`、`typecheck`、`test`、`tauri: dev`。
+
+Worker 断点依赖 `wrangler dev --inspector-port 9229` 暴露的 CDP 端口，改端口时要同步改 `launch.json`。`wrangler dev` 把 Worker 打包到 `.wrangler/tmp/dev-*/index.js` 并附带 sourcemap，断点请打在 `packages/workers/src` 的源码上。
+
 ### 环境变量
 
 在 `packages/workers/.dev.vars`（本地）或 `wrangler secret put`（线上）配置：

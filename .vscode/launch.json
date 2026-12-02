@@ -1,0 +1,115 @@
+{
+	"version": "0.2.0",
+	"configurations": [
+		{
+			// 一键：启动 wrangler dev（8787 + inspector 9229），再附加断点
+			"name": "Worker: 启动并调试",
+			"type": "node",
+			"request": "attach",
+			"address": "127.0.0.1",
+			"port": 9229,
+			"localRoot": "${workspaceFolder}/packages/workers",
+			"sourceMaps": true,
+			"outFiles": ["${workspaceFolder}/packages/workers/.wrangler/tmp/**/*.js"],
+			"resolveSourceMapLocations": [
+				"${workspaceFolder}/**",
+				"!**/node_modules/**"
+			],
+			"skipFiles": ["<node_internals>/**", "**/node_modules/**"],
+			"timeout": 30000,
+			"preLaunchTask": "dev: workers (inspector)"
+		},
+		{
+			"name": "Worker: 附加（已运行）",
+			"type": "node",
+			"request": "attach",
+			"address": "127.0.0.1",
+			"port": 9229,
+			"localRoot": "${workspaceFolder}/packages/workers",
+			"sourceMaps": true,
+			"outFiles": ["${workspaceFolder}/packages/workers/.wrangler/tmp/**/*.js"],
+			"resolveSourceMapLocations": [
+				"${workspaceFolder}/**",
+				"!**/node_modules/**"
+			],
+			"skipFiles": ["<node_internals>/**", "**/node_modules/**"],
+			"timeout": 10000
+		},
+		{
+			"name": "前端: Chrome 调试（自动启动）",
+			"type": "chrome",
+			"request": "launch",
+			"url": "http://localhost:5173",
+			"webRoot": "${workspaceFolder}/packages/frontend",
+			"sourceMaps": true,
+			"preLaunchTask": "dev: frontend"
+		},
+		{
+			"name": "前端: Chrome 调试（已运行）",
+			"type": "chrome",
+			"request": "launch",
+			"url": "http://localhost:5173",
+			"webRoot": "${workspaceFolder}/packages/frontend",
+			"sourceMaps": true
+		},
+		{
+			// 调试 Vite/React Router 的 SSR 侧：直接以 node 启动 dev server
+			"name": "前端: Node 调试（dev server）",
+			"type": "node",
+			"request": "launch",
+			"program": "${workspaceFolder}/packages/frontend/node_modules/@react-router/dev/bin.js",
+			"runtimeArgs": ["dev", "--port", "5173", "--strictPort"],
+			"cwd": "${workspaceFolder}/packages/frontend",
+			"console": "integratedTerminal",
+			"autoAttachChildProcesses": true,
+			"skipFiles": ["<node_internals>/**"],
+			"env": {
+				"NODE_OPTIONS": "--enable-source-maps"
+			}
+		},
+		{
+			// 需要 CodeLLDB 扩展；先用任务 dev: frontend 起 5173，再造 debug 版 Tauri
+			"name": "桌面端: Tauri 调试（CodeLLDB）",
+			"type": "lldb",
+			"request": "launch",
+			"cargo": {
+				"args": [
+					"build",
+					"--manifest-path",
+					"${workspaceFolder}/packages/frontend/src-tauri/Cargo.toml"
+				],
+				"problemMatcher": ["$rustc"]
+			},
+			"program": "${workspaceFolder}/packages/frontend/src-tauri/target/debug/app.exe",
+			"cwd": "${workspaceFolder}/packages/frontend/src-tauri",
+			"preLaunchTask": "dev: frontend"
+		},
+		{
+			"name": "桌面端: 附加到 app.exe（CodeLLDB）",
+			"type": "lldb",
+			"request": "attach",
+			"pid": "${command:pickProcess}"
+		},
+		{
+			// 先用任务 tauri: dev (webview debug) 启动，再附加
+			"name": "桌面端: 附加 WebView2（9222）",
+			"type": "chrome",
+			"request": "attach",
+			"port": 9222,
+			"webRoot": "${workspaceFolder}/packages/frontend",
+			"sourceMaps": true
+		}
+	],
+	"compounds": [
+		{
+			// F5 一次起服务 + Chrome + Worker 断点
+			"name": "全栈: Worker + 前端",
+			"configurations": [
+				"前端: Chrome 调试（已运行）",
+				"Worker: 附加（已运行）"
+			],
+			"preLaunchTask": "dev: full stack",
+			"stopAll": true
+		}
+	]
+}

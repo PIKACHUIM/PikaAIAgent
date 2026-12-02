@@ -69,6 +69,24 @@ pnpm --filter workers db:migrate:local
 
 The first registered user (or the `ADMIN_EMAIL` account) becomes an admin.
 
+### Debugging in VS Code
+
+`.vscode/launch.json` and `.vscode/tasks.json` ship with the repo; press `F5` and pick a configuration:
+
+| Configuration | What it does |
+| --- | --- |
+| `Worker: 启动并调试` | starts `wrangler dev` on 8787 with inspector 9229 and attaches, so TypeScript under `packages/workers/src` is debuggable |
+| `Worker: 附加（已运行）` | attaches to an already running `wrangler dev` |
+| `前端: Chrome 调试（自动启动）` | starts 5173 and opens Chrome with React source maps |
+| `前端: Node 调试（dev server）` | debugs the react-router SSR side |
+| `桌面端: Tauri 调试（CodeLLDB）` | needs the CodeLLDB extension; starts 5173 and launches a debug build of `app.exe` |
+| `桌面端: 附加 WebView2（9222）` | pairs with the `tauri: dev (webview debug)` task to debug the embedded page |
+| `全栈: Worker + 前端` | starts both servers and attaches the Worker debugger plus Chrome |
+
+Handy tasks (`Ctrl+Shift+B` or `Tasks: Run Task`): `dev: full stack`, `dev: workers (inspector)`, `dev: frontend`, `db: migrate local`, `typecheck`, `test`, `tauri: dev`.
+
+Worker breakpoints rely on the CDP port opened by `wrangler dev --inspector-port 9229`; keep the port in `launch.json` in sync if you change it. Wrangler bundles the Worker to `.wrangler/tmp/dev-*/index.js` with a source map, so set breakpoints in `packages/workers/src`.
+
 ### Environment
 
 Set these in `packages/workers/.dev.vars` locally, or via `wrangler secret put` in production:
