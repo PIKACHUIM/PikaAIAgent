@@ -162,6 +162,16 @@
 			"problemMatcher": []
 		},
 		{
+			// 通过 explorer 启动已打包的客户端，避开沙箱终端对 WebView2 的 DLL 注入
+			"label": "client: start (explorer)",
+			"type": "shell",
+			"command": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start-client.ps1",
+			"options": {
+				"cwd": "${workspaceFolder}"
+			},
+			"problemMatcher": []
+		},
+		{
 			"label": "tauri: build",
 			"type": "shell",
 			"command": "pnpm --filter frontend tauri build",

@@ -87,6 +87,16 @@ Handy tasks (`Ctrl+Shift+B` or `Tasks: Run Task`): `dev: full stack`, `dev: work
 
 Worker breakpoints rely on the CDP port opened by `wrangler dev --inspector-port 9229`; keep the port in `launch.json` in sync if you change it. Wrangler bundles the Worker to `.wrangler/tmp/dev-*/index.js` with a source map, so set breakpoints in `packages/workers/src`.
 
+### Blank window troubleshooting
+
+Launching `app.exe` from a sandboxed IDE terminal (for example an agent session) can produce a plain white window with no `msedgewebview2.exe --type=renderer` process: the terminal injects an unsigned DLL into the WebView2 process and Windows Code Integrity blocks it. Start the app through the system launcher instead:
+
+```powershell
+powershell -File scripts/start-client.ps1
+```
+
+The script starts `packages/frontend/src-tauri/target/release/app.exe` through `explorer.exe`, which is equivalent to double-clicking it in the Start menu.
+
 ### Environment
 
 Set these in `packages/workers/.dev.vars` locally, or via `wrangler secret put` in production:

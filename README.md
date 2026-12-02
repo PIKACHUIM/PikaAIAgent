@@ -87,6 +87,16 @@ pnpm --filter workers db:migrate:local
 
 Worker 断点依赖 `wrangler dev --inspector-port 9229` 暴露的 CDP 端口，改端口时要同步改 `launch.json`。`wrangler dev` 把 Worker 打包到 `.wrangler/tmp/dev-*/index.js` 并附带 sourcemap，断点请打在 `packages/workers/src` 的源码上。
 
+### 客户端白屏排查
+
+在 IDE 的沙箱终端（如 Agent 会话）里直接启动 `app.exe` 时，如果窗口纯白、且进程列表里没有 `msedgewebview2.exe --type=renderer`，通常是终端把未签名的注入 DLL 塞进 WebView2，被 Windows Code Integrity 拒绝。改用系统启动器打开即可绕开注入：
+
+```powershell
+powershell -File scripts/start-client.ps1
+```
+
+脚本通过 `explorer.exe` 启动 `packages/frontend/src-tauri/target/release/app.exe`，与从开始菜单双击等价。
+
 ### 环境变量
 
 在 `packages/workers/.dev.vars`（本地）或 `wrangler secret put`（线上）配置：
