@@ -45,7 +45,7 @@ import {
 	RenameConversationDialog,
 	type RenameConversationDialogRef,
 } from "~/components/dialogs/rename-conversation-dialog";
-import { ProfileMenu } from "~/components/profile-menu";
+import { AccountFooter, SidebarNav } from "~/components/sidebar-nav";
 import { MenuContent, MenuItem, MenuRoot } from "~/components/ui/menu";
 import { DEFAULT_CONVERSATION_ID, useChatStore } from "~/stores/chat";
 import { useConversationsStore } from "~/stores/conversations";
@@ -120,10 +120,11 @@ export default function Layout() {
 					<Icon as={LuMessageSquarePlus} />
 					<Text>开启新对话</Text>
 				</Button>
-				<Box flex={1} w="full" overflowY="hidden">
+				<SidebarNav />
+				<Box flex={1} w="full" minH={0} overflowY="hidden">
 					<ConversationList />
 				</Box>
-				<ProfileMenu />
+				<AccountFooter />
 			</VStack>
 			<Box flex={1} h="full" overflow="hidden" bg="bg.subtle">
 				<Outlet />
@@ -352,9 +353,10 @@ export function MobileDrawer() {
 							<Text>开启新对话</Text>
 						</Link>
 					</Button>
+					<SidebarNav onNavigate={() => setOpen(false)} />
 					<ConversationList onNavigate={() => setOpen(false)} />
 					<Spacer />
-					<ProfileMenu />
+					<AccountFooter onNavigate={() => setOpen(false)} />
 				</VStack>
 			</DrawerContent>
 		</DrawerRoot>
