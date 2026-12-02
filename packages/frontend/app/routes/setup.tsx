@@ -22,7 +22,7 @@ import { Link, useNavigate } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { authClient } from "~/client";
-import { getApiBase, setApiBase } from "~/lib/api";
+import { getDisplayApiBase, setApiBase } from "~/lib/api";
 import { PasswordInput } from "~/components/ui/password-input";
 import { toaster } from "~/components/ui/toaster";
 
@@ -44,7 +44,7 @@ const schema = z
 export default function Setup() {
 	const navigate = useNavigate();
 	const queryClient = useQueryClient();
-	const [serverUrl, setServerUrl] = useState(() => getApiBase());
+	const [serverUrl, setServerUrl] = useState(() => getDisplayApiBase());
 
 	const { data: status } = useQuery({
 		queryKey: ["setup-status"],
@@ -99,7 +99,10 @@ export default function Setup() {
 				navigate("/signin", { replace: true });
 				return;
 			}
-			toaster.error({ title: "初始化失败", description: error.message });
+			toaster.error({
+				title: "初始化失败",
+				description: `${error.message}（${getDisplayApiBase()}）`,
+			});
 		},
 	});
 

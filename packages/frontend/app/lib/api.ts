@@ -6,12 +6,21 @@ import { httpFetch } from "./http";
 
 const API_BASE_STORAGE_KEY = "pika-api-base";
 
-/** 编译期默认地址：打包时由 VITE_API_URL 注入，开发模式回落本地 Worker */
+function isTauriRuntime(): boolean {
+	return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+}
+
+/**
+ * 默认地址：
+ * - 浏览器部署：同源（自定义域名部署不会被带去别的云端）
+ * - Tauri 客户端：构建时注入的 VITE_API_URL（tauri:// 没有同源后端）
+ * - 开发模式：本地 Worker
+ */
 export function getDefaultApiBase(): string {
-	return (
-		(import.meta.env.VITE_API_URL as string | undefined) ??
-		(import.meta.env.DEV ? "http://localhost:8787" : "")
-	);
+	const configured = import.meta.env.VITE_API_URL as string | undefined;
+	if (import.meta.env.DEV) return configured ?? "http://localhost:8787";
+	if (isTauriRuntime()) return configured ?? "";
+	return "";
 }
 
 const DEFAULT_API_BASE = getDefaultApiBase();
@@ -53,6 +62,11 @@ export function setApiBase(base: string | null | undefined): void {
 
 export function getApiBase(): string {
 	return apiBase;
+}
+
+/** 界面展示用地址：同源部署时显示当前站点 */
+export function getDisplayApiBase(): string {
+	return apiBase || (typeof window !== "undefined" ? window.location.origin : "");
 }
 
 export interface TokenState {

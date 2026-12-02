@@ -28,7 +28,7 @@ import bgImg from "~/assets/login-bg.png";
 import { LuMail, LuQrCode } from "react-icons/lu";
 import { QrCodeLoginStatus } from "~/enums";
 import { useEffect, useState } from "react";
-import { getApiBase, setApiBase } from "~/lib/api";
+import { getDisplayApiBase, setApiBase } from "~/lib/api";
 
 export default function SignIn() {
 	const navigate = useNavigate();
@@ -64,13 +64,13 @@ export default function SignIn() {
 		mutation.mutate(data);
 	};
 
-	/** 服务器地址：默认取编译期地址，可在登录前改成任意 Pika 云端 */
-	const [serverUrl, setServerUrl] = useState(() => getApiBase());
+	/** 服务器地址：默认取当前站点/编译期地址，可改成任意 Pika 云端 */
+	const [serverUrl, setServerUrl] = useState(() => getDisplayApiBase());
 	const queryClient = useQueryClient();
 
 	function applyServerUrl() {
 		setApiBase(serverUrl);
-		setServerUrl(getApiBase());
+		setServerUrl(getDisplayApiBase());
 		queryClient.invalidateQueries({ queryKey: ["setup-status"] });
 		queryClient.invalidateQueries({ queryKey: ["qrcode"] });
 	}
@@ -165,10 +165,10 @@ export default function SignIn() {
 				viewTransition: true,
 			});
 		},
-		onError: (error) => {
+		onError: (error: Error) => {
 			toaster.error({
 				title: "登录失败",
-				description: "用户名或密码错误",
+				description: `${error.message}（${getDisplayApiBase()}）`,
 			});
 		},
 	});
@@ -197,11 +197,11 @@ export default function SignIn() {
 						Pika AI
 					</Heading>
 					<Text fontSize="xl" fontWeight="medium" mb={2}>
-						"Pika AI
-						让我的日常交流变得更加智能和高效，这是一个真正懂得人类需求的 AI
-						助手。"
+						可自托管的 AI 工作台：对话、生成、Agent 与计费一体化
 					</Text>
-					<Text fontSize="md">Sarah Zhang, 产品设计师</Text>
+					<Text fontSize="md" opacity={0.85}>
+						模型接入、数据与密钥都放在你自己的服务器上。
+					</Text>
 				</Box>
 			</Stack>
 			<VStack
@@ -230,7 +230,7 @@ export default function SignIn() {
 							onBlur={applyServerUrl}
 						/>
 						<Field.HelperText>
-							默认使用内置云端地址，可改为任意 Pika 云端（修改后失焦生效）。
+							默认使用当前站点；桌面端默认内置云端。可改为任意 Pika 云端（失焦生效）。
 						</Field.HelperText>
 					</Field.Root>
 				</Box>
