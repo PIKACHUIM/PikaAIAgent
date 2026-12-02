@@ -298,9 +298,16 @@ export const chatClient = {
 			const profile = conn!;
 			const key = providerKey(profile)!;
 			const models = useModelsStore.getState().models;
-			if (wantsImage) {
-				const imageModel =
-					models.find((m) => m.capabilities?.image)?.name ?? "gpt-image-1";
+			// 只有选中的是纯图像模型时才走生图；聊天模型即便开了工具开关也按对话处理
+			const preferred = req.model ?? useModelsStore.getState().selectedModel;
+			const preferredInfo = preferred
+				? models.find((m) => m.name === preferred)
+				: undefined;
+			const imageOnly =
+				Boolean(preferredInfo?.capabilities?.image) &&
+				!preferredInfo?.capabilities?.chat;
+			if (wantsImage && imageOnly) {
+				const imageModel = preferredInfo!.name;
 				yield { message: "正在生成图片，请稍候…", runningFeature: Feature.GENERATE_IMAGE };
 				const urls = await providerGenerateImage({
 					baseUrl: profile.baseUrl,

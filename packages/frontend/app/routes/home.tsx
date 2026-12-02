@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
 	Box,
 	EmptyState,
@@ -78,7 +78,17 @@ export default function Chat() {
 	const { messagesMap, addMessage, setMessages } = useMessagesStore();
 	const { models, selectedModel, selectModel, setModels } = useModelsStore();
 	const guest = useAuthStore((state) => state.guest);
-	const messages = messagesMap[initialConversationId] || [];
+	/**
+	 * 当前正在展示的会话。新建对话时用 pushState 换地址，
+	 * router 的 params 不会更新，所以这里单独维护。
+	 */
+	const [viewConversationId, setViewConversationId] =
+		useState(initialConversationId);
+	const messages = messagesMap[viewConversationId] || [];
+
+	useEffect(() => {
+		setViewConversationId(initialConversationId);
+	}, [initialConversationId]);
 
 	useQuery({
 		queryKey: ["models", guest ? "local" : "cloud"],
@@ -121,7 +131,7 @@ export default function Chat() {
 	}
 
 	function handleAddMessage(message: Message) {
-		addMessage(initialConversationId, message);
+		addMessage(message.conversationId, message);
 	}
 
 	const { isLoading } = useQuery({
@@ -250,7 +260,8 @@ export default function Chat() {
 
 	const mutation = useMutation({
 		mutationFn: async (data: FormData) => {
-			const userMessage = {
+			const now = new Date().toISOString();
+			const userMessage: Message = {
 				id: crypto.randomUUID(),
 				userId: "1",
 				conversationId: activeConversationId,
@@ -259,11 +270,11 @@ export default function Chat() {
 				searchResults: [],
 				generatedImageUrls: [],
 				files: data.files,
-				createdAt: new Date().toISOString(),
-				updatedAt: new Date().toISOString(),
+				createdAt: now,
+				updatedAt: now,
 			};
-			handleAddMessage(userMessage);
 			isWaitingForResponse.current = true;
+
 			if (activeConversationId === DEFAULT_CONVERSATION_ID) {
 				const { conversation } = await chatClient.createConversation({
 					initialMessage: data.message,
@@ -273,22 +284,29 @@ export default function Chat() {
 				}
 				addConversation(conversation);
 				setActiveConversationId(conversation.id);
+				// 新建对话：消息必须落在新会话下，否则刷新后是空的
+				setViewConversationId(conversation.id);
+				handleAddMessage({ ...userMessage, conversationId: conversation.id });
 				history.pushState({}, "", `/chat/${conversation.id}`);
-				return streamChatResponse(
+				const result = await streamChatResponse(
 					data.message,
 					data.features,
 					data.files,
 					conversation.id,
 					selectedModel,
 				);
+				return { conversationId: conversation.id, ...result };
 			}
-			return streamChatResponse(
+
+			handleAddMessage(userMessage);
+			const result = await streamChatResponse(
 				data.message,
 				data.features,
 				data.files,
 				activeConversationId,
 				selectedModel,
 			);
+			return { conversationId: activeConversationId, ...result };
 		},
 		onSettled: handleChatResponse,
 	});
@@ -389,10 +407,11 @@ export default function Chat() {
 			});
 		}
 		if (data) {
+			const conversationId: string = data.conversationId ?? activeConversationId;
 			handleAddMessage({
 				id: crypto.randomUUID(),
 				userId: "1",
-				conversationId: activeConversationId,
+				conversationId,
 				role: "assistant",
 				message: data.message,
 				files: [],
