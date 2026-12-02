@@ -190,17 +190,20 @@ export default function SignIn() {
 					bottom="10%"
 					left="10%"
 					color="white"
-					maxW="500px"
-					textShadow="0 2px 4px rgba(0,0,0,0.3)"
+					maxW="440px"
+					textShadow="0 2px 6px rgba(0,0,0,0.45)"
 				>
-					<Heading size="2xl" mb={4}>
+					<Heading size="2xl" mb={3}>
 						Pika AI
 					</Heading>
 					<Text fontSize="xl" fontWeight="medium" mb={2}>
-						可自托管的 AI 工作台：对话、生成、Agent 与计费一体化
+						可自托管的 AI 工作台
+					</Text>
+					<Text fontSize="md" mb={1}>
+						对话、生成、Agent 与计费一体化。
 					</Text>
 					<Text fontSize="md" opacity={0.85}>
-						模型接入、数据与密钥都放在你自己的服务器上。
+						可接入任意 OpenAI 兼容模型，也可部署在自己的服务器上。
 					</Text>
 				</Box>
 			</Stack>
