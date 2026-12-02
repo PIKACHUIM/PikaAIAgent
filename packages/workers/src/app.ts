@@ -10,6 +10,7 @@ import { logger } from "hono/logger";
 import type { HonoApp } from "./types/hono";
 import { ApiError } from "./lib/api-error";
 import { authRoutes } from "./routes/auth";
+import { setupRoutes } from "./routes/setup";
 import { userRoutes } from "./routes/user";
 import { chatRoutes } from "./routes/chat";
 import { fileRoutes } from "./routes/files";
@@ -98,6 +99,7 @@ app.get("/api/config", (c) =>
 	}),
 );
 
+app.route("/api/setup", setupRoutes);
 app.route("/api/auth", authRoutes);
 app.route("/api/user", userRoutes);
 app.route("/api/chat", chatRoutes);

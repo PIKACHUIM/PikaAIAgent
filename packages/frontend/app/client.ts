@@ -331,6 +331,20 @@ export const chatClient = {
 /* ------------------------------- 认证 ------------------------------- */
 
 export const authClient = {
+	async setupStatus() {
+		return api.setupStatus();
+	},
+
+	/** 首次部署：创建管理员并直接登录 */
+	async setupAdmin(args: {
+		email: string;
+		username: string;
+		password: string;
+		token?: string;
+	}) {
+		return applyTokens(await api.setup(args));
+	},
+
 	async signUp(args: { email: string; username: string; password: string }) {
 		return api.signup(args);
 	},

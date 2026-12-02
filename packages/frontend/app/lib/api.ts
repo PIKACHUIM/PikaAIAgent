@@ -4,15 +4,51 @@
 
 import { httpFetch } from "./http";
 
-const DEFAULT_API_BASE: string =
-	(import.meta.env.VITE_API_URL as string | undefined) ??
-	(import.meta.env.DEV ? "http://localhost:8787" : "");
+const API_BASE_STORAGE_KEY = "pika-api-base";
 
-let apiBase: string = DEFAULT_API_BASE;
+/** 编译期默认地址：打包时由 VITE_API_URL 注入，开发模式回落本地 Worker */
+export function getDefaultApiBase(): string {
+	return (
+		(import.meta.env.VITE_API_URL as string | undefined) ??
+		(import.meta.env.DEV ? "http://localhost:8787" : "")
+	);
+}
 
-/** 切换 Pika 云端地址（登录页 / 连接设置可覆盖） */
+const DEFAULT_API_BASE = getDefaultApiBase();
+
+function readStoredApiBase(): string | null {
+	try {
+		return localStorage.getItem(API_BASE_STORAGE_KEY);
+	} catch {
+		return null;
+	}
+}
+
+function writeStoredApiBase(value: string | null): void {
+	try {
+		if (value) localStorage.setItem(API_BASE_STORAGE_KEY, value);
+		else localStorage.removeItem(API_BASE_STORAGE_KEY);
+	} catch {
+		/* localStorage 不可用时仅当前会话生效 */
+	}
+}
+
+/** 补全协议，避免用户只填域名导致请求失败 */
+function normalizeApiBase(base: string): string {
+	const trimmed = base.trim().replace(/\/+$/, "");
+	if (!trimmed) return "";
+	if (/^https?:\/\//i.test(trimmed)) return trimmed;
+	const isLocal = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(:|\/|$)/i.test(trimmed);
+	return `${isLocal ? "http" : "https"}://${trimmed}`;
+}
+
+let apiBase: string = readStoredApiBase() ?? DEFAULT_API_BASE;
+
+/** 切换 Pika 云端地址（登录页 / 初始化页 / 连接设置可覆盖），传空则回落到默认地址 */
 export function setApiBase(base: string | null | undefined): void {
-	apiBase = (base ?? "").replace(/\/+$/, "") || DEFAULT_API_BASE;
+	const next = normalizeApiBase(base ?? "");
+	apiBase = next || DEFAULT_API_BASE;
+	writeStoredApiBase(next || null);
 }
 
 export function getApiBase(): string {
@@ -148,6 +184,28 @@ export async function streamPost(
 }
 
 export const api = {
+	// 首次部署初始化
+	setupStatus: () =>
+		request<{
+			initialized: boolean;
+			app_name: string;
+			setup_token_required: boolean;
+		}>("/api/setup/status"),
+	setup: (data: {
+		email: string;
+		username: string;
+		password: string;
+		token?: string;
+	}) =>
+		request<TokenResponse>("/api/setup", {
+			method: "POST",
+			headers: data.token ? { "x-setup-token": data.token } : undefined,
+			body: JSON.stringify({
+				email: data.email,
+				username: data.username,
+				password: data.password,
+			}),
+		}),
 	// 认证
 	signup: (data: { email: string; username: string; password: string }) =>
 		request<{ ok: boolean; user_id: string; need_verify: boolean }>(

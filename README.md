@@ -180,15 +180,16 @@ pnpm test        # vitest：计费、加密、MD5、易支付签名、连接模�
 2. 应用远端迁移：`pnpm --filter workers db:migrate:remote`（PostgreSQL 用 `pnpm --filter workers db:migrate:pg`）
 3. 配置 secrets：`cd packages/workers && npx wrangler secret put JWT_SECRET`（其余变量同理）
 4. 部署：`pnpm --filter workers deploy`
-5. 冒烟：`bash scripts/smoke-prod.sh https://<你的域名>`
+5. 首次访问 `/setup` 初始化管理员（数据库无用户时登录页会自动跳转；配置 `SETUP_TOKEN` 后需填写初始化令牌）
+6. 冒烟：`bash scripts/smoke-prod.sh https://<你的域名>`
 
-`packages/workers/wrangler.jsonc` 里的 `database_id` 必须指向你自己的 D1 库（创建方式：`npx wrangler d1 create pika-ai`），Worker 名称为 `aiagents-work`。`/api/*` 与 `/v1/*` 由 Worker 处理，其余路径回退到前端静态资源。
+`packages/workers/wrangler.jsonc` 里的 `database_id` 必须指向你自己的 D1 库（创建方式：`npx wrangler d1 create pika-ai`），Worker 名称为 `aiagents-work`。`/api/*` 与 `/v1/*` 由 Worker 处理，其余路径回退到前端静态资源。登录页与初始化页的「服务器地址」可改为任意 Pika 云端，选择会写入浏览器 localStorage。
 
 <details>
 <summary><strong>上线前检查</strong>（点击展开）</summary>
 
 - **发信**：验证码优先走 Cloudflare Email Service 的 `send_email` 绑定（`EMAIL`），其次 `PLUNK_API_KEY`；两者都没有时验证码只打印到 Worker 日志（`npx wrangler tail`），正式用户无法完成注册。
-- **管理员**：首个注册用户自动成为管理员；之后可用 `ADMIN_EMAIL` 指定管理员邮箱。
+- **管理员**：数据库为空时访问 `/setup` 创建首个管理员（无需邮箱验证码，可用 `SETUP_TOKEN` 保护）；之后可用 `ADMIN_EMAIL` 指定管理员邮箱，普通注册仍需邮箱验证。
 - **模型**：首次登录后到「管理后台 → 渠道 / 模型」添加上游渠道与模型，否则对话与生成无可用模型。
 - **域名**：`workers.dev` 域名在部分网络下不可直连，建议绑定自有域名的 Custom Domain（需 DNS 编辑权限）。
 - **健康检查**：`/api/health` 会探测 D1，返回 `"db":"ok"` 才代表数据库连通。

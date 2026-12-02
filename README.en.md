@@ -180,15 +180,16 @@ pnpm test        # vitest: billing, crypto, MD5, zpay signing, connection modes 
 2. Apply remote migrations: `pnpm --filter workers db:migrate:remote` (`pnpm --filter workers db:migrate:pg` for PostgreSQL)
 3. Set secrets: `cd packages/workers && npx wrangler secret put JWT_SECRET` (repeat for the rest)
 4. Deploy: `pnpm --filter workers deploy`
-5. Smoke test: `bash scripts/smoke-prod.sh https://<your-domain>`
+5. Visit `/setup` to create the first admin (the login page redirects there while the database has no users; set `SETUP_TOKEN` to require a token)
+6. Smoke test: `bash scripts/smoke-prod.sh https://<your-domain>`
 
-The `database_id` in `packages/workers/wrangler.jsonc` must point at your own D1 database (`npx wrangler d1 create pika-ai`); the Worker is named `aiagents-work`. `/api/*` and `/v1/*` are served by the Worker, everything else falls back to the frontend assets.
+The `database_id` in `packages/workers/wrangler.jsonc` must point at your own D1 database (`npx wrangler d1 create pika-ai`); the Worker is named `aiagents-work`. `/api/*` and `/v1/*` are served by the Worker, everything else falls back to the frontend assets. The “server address” field on the login and setup pages accepts any Pika cloud URL and is persisted in localStorage.
 
 <details>
 <summary><strong>Before going live</strong> (click to expand)</summary>
 
 - **Email** — verification codes prefer the Cloudflare Email Service `send_email` binding (`EMAIL`) and fall back to `PLUNK_API_KEY`; with neither configured the codes are only printed to Worker logs (`npx wrangler tail`) and real users cannot sign up.
-- **Admin** — the first registered user becomes the admin; afterwards `ADMIN_EMAIL` can pin the admin address.
+- **Admin** — with an empty database, visit `/setup` to create the first admin (no email code required; optionally protect it with `SETUP_TOKEN`). Afterwards `ADMIN_EMAIL` can pin the admin address; regular sign-ups still need email verification.
 - **Models** — add an upstream channel and models in “Admin → Channels / Models” before chatting or generating media.
 - **Domain** — `workers.dev` is unreachable on some networks; bind a Custom Domain on your own zone (needs DNS edit permission).
 - **Health** — `/api/health` probes D1 and only reports `"db":"ok"` when the database is reachable.

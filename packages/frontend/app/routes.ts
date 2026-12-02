@@ -11,6 +11,7 @@ export default [
 		route("chat/:id", "routes/home.tsx", { id: "chat" }),
 	]),
 	route("signin", "routes/signin.tsx"),
+	route("setup", "routes/setup.tsx"),
 	route("signup", "routes/signup.tsx"),
 	route("reset-password", "routes/reset-password.tsx"),
 	route("account-verify", "routes/account-verify.tsx"),

@@ -19,7 +19,7 @@ import {
 } from "@chakra-ui/react";
 import { platform } from "@tauri-apps/plugin-os";
 import { Link, useNavigate } from "react-router";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { authClient } from "~/client";
 import { useAuthStore } from "~/stores/auth";
 import { toaster } from "~/components/ui/toaster";
@@ -27,7 +27,8 @@ import { PasswordInput } from "~/components/ui/password-input";
 import bgImg from "~/assets/login-bg.png";
 import { LuMail, LuQrCode } from "react-icons/lu";
 import { QrCodeLoginStatus } from "~/enums";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import { getApiBase, setApiBase } from "~/lib/api";
 
 export default function SignIn() {
 	const navigate = useNavigate();
@@ -59,8 +60,34 @@ export default function SignIn() {
 	})();
 
 	const onSubmit = (data: z.infer<typeof schema>) => {
+		applyServerUrl();
 		mutation.mutate(data);
 	};
+
+	/** 服务器地址：默认取编译期地址，可在登录前改成任意 Pika 云端 */
+	const [serverUrl, setServerUrl] = useState(() => getApiBase());
+	const queryClient = useQueryClient();
+
+	function applyServerUrl() {
+		setApiBase(serverUrl);
+		setServerUrl(getApiBase());
+		queryClient.invalidateQueries({ queryKey: ["setup-status"] });
+		queryClient.invalidateQueries({ queryKey: ["qrcode"] });
+	}
+
+	const { data: setupStatus } = useQuery({
+		queryKey: ["setup-status"],
+		queryFn: () => authClient.setupStatus(),
+		retry: false,
+		staleTime: 0,
+		refetchOnMount: "always",
+	});
+
+	useEffect(() => {
+		if (setupStatus && !setupStatus.initialized) {
+			navigate("/setup", { replace: true });
+		}
+	}, [setupStatus, navigate]);
 
 	const { data: qrCodeData, isLoading: isQrCodeLoading } = useQuery({
 		queryKey: ["qrcode"],
@@ -189,9 +216,24 @@ export default function SignIn() {
 				<Heading size="2xl" mb={2}>
 					欢迎回来
 				</Heading>
-				<Text color="gray.600" mb={8}>
+				<Text color="gray.600" mb={6}>
 					登录 Pika AI，继续探索 AI 带来的无限可能。
 				</Text>
+				<Box w="full" maxW="md" mb={4}>
+					<Field.Root>
+						<Field.Label>服务器地址</Field.Label>
+						<Input
+							size="sm"
+							value={serverUrl}
+							placeholder="https://your-worker.workers.dev"
+							onChange={(e) => setServerUrl(e.target.value)}
+							onBlur={applyServerUrl}
+						/>
+						<Field.HelperText>
+							默认使用内置云端地址，可改为任意 Pika 云端（修改后失焦生效）。
+						</Field.HelperText>
+					</Field.Root>
+				</Box>
 				<Tabs.Root
 					defaultValue={defaultTab}
 					variant="enclosed"
@@ -247,6 +289,12 @@ export default function SignIn() {
 										</Link>
 									</ChakraLink>
 								</HStack>
+								<Text fontSize="xs" color="fg.muted" textAlign="center" w="full">
+									首次部署？{" "}
+									<ChakraLink asChild color="blue.500">
+										<Link to="/setup">初始化管理员</Link>
+									</ChakraLink>
+								</Text>
 							</form>
 						</Stack>
 					</Tabs.Content>

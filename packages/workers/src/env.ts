@@ -23,6 +23,8 @@ export interface AppEnv {
 	// 业务
 	APP_NAME?: string;
 	ADMIN_EMAIL?: string;
+	// 首次初始化令牌（可选）：设置后 /api/setup 需携带 x-setup-token
+	SETUP_TOKEN?: string;
 	CORS_ORIGINS?: string;
 	BUCKET_CDN?: string;
 
