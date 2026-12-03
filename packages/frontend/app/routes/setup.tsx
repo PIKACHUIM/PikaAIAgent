@@ -22,6 +22,7 @@ import { Link, useNavigate } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { authClient } from "~/client";
+import { useAuthStore } from "~/stores/auth";
 import { getDisplayApiBase, setApiBase } from "~/lib/api";
 import { PasswordInput } from "~/components/ui/password-input";
 import { toaster } from "~/components/ui/toaster";
@@ -45,6 +46,7 @@ export default function Setup() {
 	const navigate = useNavigate();
 	const queryClient = useQueryClient();
 	const [serverUrl, setServerUrl] = useState(() => getDisplayApiBase());
+	const token = useAuthStore((state) => state.token);
 
 	const { data: status } = useQuery({
 		queryKey: ["setup-status"],
@@ -55,10 +57,10 @@ export default function Setup() {
 	});
 
 	useEffect(() => {
-		if (status?.initialized) {
-			navigate("/signin", { replace: true });
-		}
-	}, [status, navigate]);
+		// 已初始化时：有登录态直接进工作台（初始化成功即属此情形），否则回登录页
+		if (!status?.initialized) return;
+		navigate(token ? "/" : "/signin", { replace: true });
+	}, [status, token, navigate]);
 
 	const {
 		register,
