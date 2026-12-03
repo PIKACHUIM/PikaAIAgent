@@ -24,6 +24,7 @@ import { useEffect, useState } from "react";
 import { authClient } from "~/client";
 import { useAuthStore } from "~/stores/auth";
 import { getDisplayApiBase, setApiBase } from "~/lib/api";
+import { toError } from "~/lib/http";
 import { PasswordInput } from "~/components/ui/password-input";
 import { toaster } from "~/components/ui/toaster";
 
@@ -91,6 +92,7 @@ export default function Setup() {
 			navigate("/", { replace: true });
 		},
 		onError: (error: Error & { status?: number }) => {
+			const message = toError(error, "请求未发出").message;
 			if (error.status === 409) {
 				queryClient.setQueryData(["setup-status"], {
 					initialized: true,
@@ -103,7 +105,7 @@ export default function Setup() {
 			}
 			toaster.error({
 				title: "初始化失败",
-				description: `${error.message}（${getDisplayApiBase()}）`,
+				description: `${message}（${getDisplayApiBase()}）`,
 			});
 		},
 	});

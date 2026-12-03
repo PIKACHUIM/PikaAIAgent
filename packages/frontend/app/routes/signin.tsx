@@ -32,6 +32,7 @@ import { LuCloud, LuExternalLink, LuKeyRound, LuMail, LuQrCode, LuServer } from 
 import { QrCodeLoginStatus } from "~/enums";
 import { useEffect, useState } from "react";
 import { getDisplayApiBase, setApiBase } from "~/lib/api";
+import { toError } from "~/lib/http";
 import { openExternal } from "~/lib/local-agent";
 
 type LoginMode = "pika" | "local" | "sub2api";
@@ -193,10 +194,10 @@ export default function SignIn() {
 				viewTransition: true,
 			});
 		},
-		onError: (error: Error) => {
+		onError: (error) => {
 			toaster.error({
 				title: "登录失败",
-				description: `${error.message}（${getDisplayApiBase()}）`,
+				description: `${toError(error, "请求未发出").message}（${getDisplayApiBase()}）`,
 			});
 		},
 	});
