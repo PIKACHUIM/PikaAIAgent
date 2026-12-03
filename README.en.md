@@ -221,6 +221,8 @@ pnpm tauri android build  # Android (requires SDK/NDK)
 pnpm tauri ios build      # iOS (requires Xcode and signing)
 ```
 
+The desktop app has no same-origin backend, so it falls back to the built-in API base `https://aiwork.524228.xyz`; override it with `VITE_API_URL` at build time (or the `VITE_API_URL` repository variable). The sign-in page can also point at any Pika cloud temporarily.
+
 <details>
 <summary><strong>Platform requirements and CI</strong> (click to expand)</summary>
 

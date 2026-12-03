@@ -221,6 +221,8 @@ pnpm tauri android build  # Android（需 Android SDK/NDK）
 pnpm tauri ios build      # iOS（需 Xcode 与签名）
 ```
 
+桌面端没有同源后端，默认接口地址内置为 `https://aiwork.524228.xyz`；构建时用 `VITE_API_URL`（或仓库变量 `VITE_API_URL`）可覆盖，登录页也能临时改成任意 Pika 云端。
+
 <details>
 <summary><strong>各平台要求与 CI</strong>（点击展开）</summary>
 

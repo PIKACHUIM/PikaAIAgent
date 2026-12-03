@@ -51,6 +51,9 @@ jobs:
       - name: Build bundles
         working-directory: packages/frontend
         shell: bash
+        env:
+          # 桌面端没有同源后端：优先用仓库变量，未配置时回落到内置云端
+          VITE_API_URL: ${{ vars.VITE_API_URL || 'https://aiwork.524228.xyz' }}
         run: |
           set -o pipefail
           pnpm tauri build ${{ matrix.target != '' && format('--target {0}', matrix.target) || '' }} 2>&1 | tee "$GITHUB_WORKSPACE/release-build.log"

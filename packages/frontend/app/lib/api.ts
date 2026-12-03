@@ -10,16 +10,19 @@ function isTauriRuntime(): boolean {
 	return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }
 
+/** 桌面端内置云端：tauri:// 没有同源后端，必须有一个可用的默认地址 */
+const BUILTIN_CLOUD_BASE = "https://aiwork.524228.xyz";
+
 /**
  * 默认地址：
  * - 浏览器部署：同源（自定义域名部署不会被带去别的云端）
- * - Tauri 客户端：构建时注入的 VITE_API_URL（tauri:// 没有同源后端）
+ * - Tauri 客户端：VITE_API_URL，未注入时回落到内置云端
  * - 开发模式：本地 Worker
  */
 export function getDefaultApiBase(): string {
-	const configured = import.meta.env.VITE_API_URL as string | undefined;
-	if (import.meta.env.DEV) return configured ?? "http://localhost:8787";
-	if (isTauriRuntime()) return configured ?? "";
+	const configured = (import.meta.env.VITE_API_URL as string | undefined)?.trim();
+	if (import.meta.env.DEV) return configured || "http://localhost:8787";
+	if (isTauriRuntime()) return configured || BUILTIN_CLOUD_BASE;
 	return "";
 }
 
