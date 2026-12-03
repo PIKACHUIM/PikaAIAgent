@@ -21,9 +21,16 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { chatClient } from "~/client";
 
-type SearchDialogProps = Partial<DialogRootProps>;
+type SearchDialogProps = Partial<DialogRootProps> & {
+	triggerSize?: "xs" | "sm" | "md" | "lg";
+};
 
-export function SearchDialog({ size, placement, ...props }: SearchDialogProps) {
+export function SearchDialog({
+	size,
+	placement,
+	triggerSize,
+	...props
+}: SearchDialogProps) {
 	const [searchQuery, setSearchQuery] = useState("");
 	const navigate = useNavigate();
 
@@ -44,7 +51,11 @@ export function SearchDialog({ size, placement, ...props }: SearchDialogProps) {
 	return (
 		<DialogRoot size={size} scrollBehavior="inside">
 			<DialogTrigger asChild>
-				<IconButton variant="ghost" aria-label="搜索对话">
+				<IconButton
+					variant="ghost"
+					size={triggerSize}
+					aria-label="搜索对话"
+				>
 					<Icon as={LuSearch} />
 				</IconButton>
 			</DialogTrigger>

@@ -435,7 +435,7 @@ export default function Chat() {
 	const navigate = useNavigate();
 
 	return (
-		<VStack h="dvh" w="full">
+		<VStack h="full" w="full">
 			<HStack w="full" p={1}>
 				<Box display={{ base: "block", md: "none" }}>
 					<MobileDrawer />
