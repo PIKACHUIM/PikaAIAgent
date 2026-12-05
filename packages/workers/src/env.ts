@@ -10,6 +10,9 @@ export interface AppEnv {
 	AI: Ai;
 	ASSETS?: Fetcher;
 	BROWSER?: Fetcher;
+	REMOTE_RELAY?: DurableObjectNamespace<import("./services/remote-relay").RemoteRelay>;
+	REMOTE_RELAY_SECRET?: string;
+	REMOTE_RELAY_URL?: string;
 
 	// 存储驱动：d1 | postgres（默认 d1）
 	STORAGE_DRIVER?: string;

@@ -1,0 +1,114 @@
+{
+  "openapi": "3.1.0",
+  "info": { "title": "Pika Remote Workspaces", "version": "1.0.0" },
+  "servers": [{ "url": "/api/remote/v1" }],
+  "security": [{ "account": [] }],
+  "paths": {
+    "/pairings": {
+      "post": {
+        "operationId": "createPairing",
+        "description": "Create a short-lived single-use code for the authenticated account. Rate-limit issuance and redemption.",
+        "responses": {
+          "201": { "description": "Pairing issued", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Pairing" } } } },
+          "default": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/pairings/redeem": {
+      "post": {
+        "operationId": "redeemPairing",
+        "description": "Called by the node after local confirmation. Atomically consumes the code and registers the device.",
+        "security": [],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PairingRedemption" } } } },
+        "responses": {
+          "201": { "description": "Registered device", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Registration" } } } },
+          "default": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/devices": {
+      "get": {
+        "operationId": "listDevices",
+        "responses": {
+          "200": { "description": "Devices owned by the account", "content": { "application/json": { "schema": { "type": "object", "required": ["devices"], "properties": { "devices": { "type": "array", "items": { "$ref": "#/components/schemas/Device" } } } } } } },
+          "default": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/devices/{deviceId}": {
+      "parameters": [{ "$ref": "#/components/parameters/DeviceId" }],
+      "delete": {
+        "operationId": "revokeDevice",
+        "description": "Invalidate node credentials and outstanding connection tickets. Close existing relay connections.",
+        "responses": {
+          "204": { "description": "Device revoked" },
+          "default": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/devices/{deviceId}/connection-tickets": {
+      "parameters": [{ "$ref": "#/components/parameters/DeviceId" }],
+      "post": {
+        "operationId": "issueConnectionTicket",
+        "security": [{ "account": [] }, { "node": [] }],
+        "description": "Issue a single-use ticket scoped to the authenticated principal, device and socket role. The first WebSocket message must authenticate with this ticket.",
+        "responses": {
+          "201": { "description": "Connection issued", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ConnectionTicket" } } } },
+          "default": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    }
+  },
+  "components": {
+    "parameters": {
+      "DeviceId": { "name": "deviceId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+    },
+    "securitySchemes": {
+      "account": { "type": "http", "scheme": "bearer", "description": "Account access token. Model gateway API keys are excluded." },
+      "node": { "type": "http", "scheme": "bearer", "description": "Device-scoped node credential." }
+    },
+    "responses": {
+      "Error": { "description": "Request failed", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
+    },
+    "schemas": {
+      "Device": {
+        "type": "object", "required": ["id", "name", "platform", "presence", "last_seen_at"],
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+          "platform": { "$ref": "#/components/schemas/Platform" },
+          "presence": { "enum": ["online", "offline", "unknown"] },
+          "last_seen_at": { "type": ["string", "null"], "format": "date-time" }
+        }
+      },
+      "Platform": { "enum": ["windows", "macos", "linux", "android", "ios"] },
+      "PairingCode": { "type": "string", "pattern": "^[A-Z0-9]{12}$" },
+      "Pairing": {
+        "type": "object", "required": ["code", "expires_at"],
+        "properties": { "code": { "$ref": "#/components/schemas/PairingCode" }, "expires_at": { "type": "string", "format": "date-time" } }
+      },
+      "PairingRedemption": {
+        "type": "object", "additionalProperties": false, "required": ["code", "name", "platform"],
+        "properties": {
+          "code": { "$ref": "#/components/schemas/PairingCode" },
+          "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+          "platform": { "$ref": "#/components/schemas/Platform" }
+        }
+      },
+      "Registration": {
+        "type": "object", "required": ["device", "node_token"],
+        "properties": { "device": { "$ref": "#/components/schemas/Device" }, "node_token": { "type": "string", "minLength": 32 } }
+      },
+      "ConnectionTicket": {
+        "type": "object", "required": ["ticket", "expires_at", "socket_url"],
+        "properties": { "ticket": { "type": "string", "minLength": 32 }, "expires_at": { "type": "string", "format": "date-time" }, "socket_url": { "type": "string", "format": "uri" } }
+      },
+      "Error": {
+        "type": "object", "required": ["error"],
+        "properties": {
+          "error": { "type": "object", "required": ["code", "message"], "properties": { "code": { "type": "string" }, "message": { "type": "string" }, "details": {} } }
+        }
+      }
+    }
+  }
+}

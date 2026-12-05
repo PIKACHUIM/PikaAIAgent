@@ -6,6 +6,40 @@ on:
   pull_request:
 
 jobs:
+  remote-go:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: packages/golang/go.mod
+          cache-dependency-path: packages/golang/go.sum
+      - run: go -C packages/golang test ./...
+      - run: go -C packages/golang vet ./...
+
+  settlement:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: fixture
+          POSTGRES_DB: pika_test
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: packages/golang/go.mod
+          cache-dependency-path: packages/golang/go.sum
+      - run: go -C packages/golang test -count=1 -run TestPostgresConcurrentSettlement ./cmd/pika-server
+        env:
+          PIKA_TEST_DATABASE_URL: postgres://postgres:fixture@localhost:5432/pika_test?sslmode=disable
+
   checks:
     runs-on: ubuntu-latest
     steps:

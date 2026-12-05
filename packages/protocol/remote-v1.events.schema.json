@@ -1,0 +1,140 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Pika remote WebSocket frames v1",
+  "description": "JSON control frames. A connection starts with auth and must receive ready before exchanging other frames. The node is authoritative for capabilities, session IDs, command outcomes and replay cursors. Bulk terminal and preview streams require a separate transport contract.",
+  "oneOf": [
+    { "$ref": "#/$defs/Auth" },
+    { "$ref": "#/$defs/Ready" },
+    { "$ref": "#/$defs/Presence" },
+    { "$ref": "#/$defs/Inventory" },
+    { "$ref": "#/$defs/RefreshInventory" },
+    { "$ref": "#/$defs/Resume" },
+    { "$ref": "#/$defs/SessionState" },
+    { "$ref": "#/$defs/SessionScreen" },
+    { "$ref": "#/$defs/ConversationRequest" },
+    { "$ref": "#/$defs/FileRequest" },
+    { "$ref": "#/$defs/FileResult" }
+  ],
+  "$defs": {
+    "Id": { "type": "string", "format": "uuid" },
+    "Cursor": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+    "Auth": {
+      "type": "object", "additionalProperties": false, "required": ["type", "version", "ticket"],
+      "properties": { "type": { "const": "auth" }, "version": { "const": 1 }, "ticket": { "type": "string", "minLength": 32, "maxLength": 2048 } }
+    },
+    "Ready": {
+      "type": "object", "additionalProperties": false, "required": ["type", "device_id", "connection_id"],
+      "properties": { "type": { "const": "ready" }, "device_id": { "$ref": "#/$defs/Id" }, "connection_id": { "$ref": "#/$defs/Id" } }
+    },
+    "Presence": {
+      "type": "object", "additionalProperties": false, "required": ["type", "online"],
+      "properties": { "type": { "const": "presence" }, "online": { "type": "boolean" } }
+    },
+    "RefreshInventory": {
+      "type": "object", "additionalProperties": false, "required": ["type"],
+      "properties": { "type": { "const": "refresh_inventory" } }
+    },
+    "Inventory": {
+      "type": "object", "additionalProperties": false, "required": ["type", "runtimes", "workspaces"],
+      "properties": {
+        "type": { "const": "inventory" },
+        "runtimes": { "type": "array", "maxItems": 32, "items": { "$ref": "#/$defs/Runtime" } },
+        "workspaces": { "type": "array", "maxItems": 128, "items": { "$ref": "#/$defs/Workspace" } },
+        "sessions": { "type": "array", "maxItems": 32, "items": { "$ref": "#/$defs/SessionState" } }
+      }
+    },
+    "Runtime": {
+      "type": "object", "additionalProperties": false, "required": ["id", "driver", "status", "capabilities"],
+      "properties": {
+        "id": { "$ref": "#/$defs/Id" },
+        "driver": { "type": "string", "maxLength": 80 },
+        "status": { "enum": ["available", "missing", "login_required", "unavailable"] },
+        "capabilities": { "type": "array", "uniqueItems": true, "items": { "enum": ["terminal", "chat", "approval", "resume", "models", "configuration"] } }
+      }
+    },
+    "Workspace": {
+      "type": "object", "additionalProperties": false, "required": ["id", "name", "runtime_ids"],
+      "properties": {
+        "id": { "$ref": "#/$defs/Id" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "writable": { "type": "boolean" },
+        "task_available": { "type": "boolean" },
+        "runtime_ids": { "type": "array", "uniqueItems": true, "maxItems": 32, "items": { "$ref": "#/$defs/Id" } }
+      }
+    },
+    "Resume": {
+      "type": "object", "additionalProperties": false, "required": ["type", "session_id", "after"],
+      "properties": { "type": { "const": "resume" }, "session_id": { "$ref": "#/$defs/Id" }, "after": { "$ref": "#/$defs/Cursor" } }
+    },
+    "ConversationRequest": {
+      "type": "object", "additionalProperties": false,
+      "required": ["type", "request_id", "workspace_id", "runtime_id"],
+      "properties": {
+        "type": { "enum": ["session_create", "session_message", "session_history", "session_stop"] },
+        "request_id": { "$ref": "#/$defs/Id" },
+        "workspace_id": { "$ref": "#/$defs/Id" },
+        "runtime_id": { "$ref": "#/$defs/Id" },
+        "session_id": { "$ref": "#/$defs/Id" },
+        "text": { "type": "string", "maxLength": 8192 }
+      },
+      "allOf": [
+        { "if": { "properties": { "type": { "enum": ["session_message", "session_history", "session_stop"] } } }, "then": { "required": ["session_id"] } },
+        { "if": { "properties": { "type": { "const": "session_message" } } }, "then": { "required": ["text"], "properties": { "text": { "minLength": 1 } } } }
+      ]
+    },
+    "FileRequest": {
+      "type": "object", "additionalProperties": false,
+      "required": ["type", "request_id", "workspace_id", "path"],
+      "properties": {
+        "type": { "enum": ["file_list", "file_read", "file_write", "task_run", "session_reply"] },
+        "session_id": { "$ref": "#/$defs/Id" },
+        "request_id": { "$ref": "#/$defs/Id" },
+        "workspace_id": { "$ref": "#/$defs/Id" },
+        "path": { "type": "string", "minLength": 1, "maxLength": 1024 },
+        "text": { "type": "string", "maxLength": 8192 },
+        "revision": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+      },
+      "if": { "properties": { "type": { "const": "file_write" } } },
+      "then": { "required": ["text", "revision"] }
+    },
+    "FileResult": {
+      "type": "object", "required": ["type", "request_id"],
+      "properties": {
+        "type": { "const": "file_result" },
+        "request_id": { "$ref": "#/$defs/Id" },
+        "text": { "type": "string", "maxLength": 8192 },
+        "revision": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+        "error": { "enum": ["invalid_path", "invalid_text", "unavailable", "conflict", "read_only", "busy"] },
+        "exit_code": { "type": "integer" },
+        "limited": { "type": "boolean" },
+        "entries": { "type": "array", "maxItems": 128, "items": {
+          "type": "object", "required": ["name", "directory"],
+          "properties": { "name": { "type": "string", "maxLength": 255 }, "directory": { "type": "boolean" } }
+        } }
+      }
+    },
+    "SessionScreen": {
+      "type": "object", "additionalProperties": false,
+      "required": ["type", "session_id", "available", "text"],
+      "properties": {
+        "type": { "const": "session_screen" },
+        "session_id": { "$ref": "#/$defs/Id" },
+        "available": { "type": "boolean" },
+        "reply_available": { "type": "boolean" },
+        "text": { "type": "string", "maxLength": 8000 }
+      }
+    },
+    "SessionState": {
+      "type": "object", "additionalProperties": false, "required": ["type", "session_id", "runtime_id", "workspace_id", "cursor", "state"],
+      "properties": {
+        "type": { "const": "session_state" },
+        "session_id": { "$ref": "#/$defs/Id" },
+        "runtime_id": { "$ref": "#/$defs/Id" },
+        "workspace_id": { "$ref": "#/$defs/Id" },
+        "cursor": { "$ref": "#/$defs/Cursor" },
+        "title": { "type": "string", "maxLength": 200 },
+        "state": { "enum": ["idle", "running", "waiting_for_user", "exited", "unavailable"] }
+      }
+    }
+  }
+}

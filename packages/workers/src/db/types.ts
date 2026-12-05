@@ -388,7 +388,27 @@ export interface SchemaMigration {
 	applied_at: string;
 }
 
+export interface RemotePairing {
+	user_id: string;
+	code_hash: string;
+	expires_at: string;
+}
+
+export interface RemoteDevice {
+	id: string;
+	user_id: string;
+	name: string;
+	platform: "windows" | "macos" | "linux" | "android" | "ios";
+	pairing_hash: string;
+	token_hash: string;
+	created_at: string;
+	last_seen_at: string | null;
+	revoked_at: string | null;
+}
+
 export interface Database {
+	remote_pairings: RemotePairing;
+	remote_devices: RemoteDevice;
 	users: User;
 	conversations: Conversation;
 	messages: Message;

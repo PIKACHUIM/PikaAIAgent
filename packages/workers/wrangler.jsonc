@@ -7,6 +7,10 @@
 	"observability": {
 		"enabled": true
 	},
+	"durable_objects": {
+		"bindings": [{ "name": "REMOTE_RELAY", "class_name": "RemoteRelay" }]
+	},
+	"migrations": [{ "tag": "remote-relay-v1", "new_sqlite_classes": ["RemoteRelay"] }],
 	"triggers": {
 		"crons": ["0 */6 * * *"]
 	},
