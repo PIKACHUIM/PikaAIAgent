@@ -95,6 +95,11 @@ func (c *center) routes() http.Handler {
 	mux.HandleFunc("DELETE "+prefix+"/devices/{id}", c.account(c.revoke))
 	mux.HandleFunc("POST "+prefix+"/devices/{id}/connection-tickets", c.ticket)
 	mux.Handle("GET "+prefix+"/socket/{device}", c.relay)
+	for _, method := range []string{"GET", "POST", "PUT"} {
+		mux.HandleFunc(method+" "+prefix+"/devices/{device}/workspaces/{workspace}/config/", func(w http.ResponseWriter, r *http.Request) {
+			c.business.ServeHTTP(w, r)
+		})
+	}
 	mux.HandleFunc("GET /", c.serveAssets)
 	allowedOrigins := strings.Split(os.Getenv("CORS_ORIGINS"), ",")
 	if len(allowedOrigins) == 1 && strings.TrimSpace(allowedOrigins[0]) == "" {

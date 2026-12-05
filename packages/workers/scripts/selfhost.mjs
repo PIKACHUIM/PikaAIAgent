@@ -22,7 +22,8 @@ const server = Bun.serve({
 	fetch(req) {
 		const path = new URL(req.url).pathname;
 		const remotePrefix = "/api/remote/v1";
-		if (path !== `${remotePrefix}/recent-session` && (path === remotePrefix || path.startsWith(`${remotePrefix}/`))) {
+		const workspaceConfig = /^\/api\/remote\/v1\/devices\/[^/]+\/workspaces\/[^/]+\/config\//.test(path);
+		if (!workspaceConfig && path !== `${remotePrefix}/recent-session` && (path === remotePrefix || path.startsWith(`${remotePrefix}/`))) {
 			return new Response(null, { status: 404 });
 		}
 		return app.fetch(req, env);
