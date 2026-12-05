@@ -17,7 +17,7 @@ import (
 	"github.com/coder/websocket/wsjson"
 )
 
-var localTerminal = regexp.MustCompile(`^t[0-9]+$`)
+var localTerminal = regexp.MustCompile(`^t[0-9a-f]+$`)
 var remoteSessionID = regexp.MustCompile(`^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$`)
 
 type herdrTerminal struct {
@@ -194,7 +194,7 @@ func sessionReply(ctx context.Context, cfg nodeConfig, request fileRequest) map[
 			switch terminal.Status.App {
 			case "codex", "claude-code", "codebuddy", "workbuddy":
 				var response json.RawMessage
-				if err := herdrRPC(ctx, "terminal.send", map[string]string{"terminal": session.address, "text": text}, &response); err == nil {
+				if err := herdrRPC(ctx, "terminal.send", map[string]string{"terminal": session.address, "text": text, "if": "idle"}, &response); err == nil {
 					delete(result, "error")
 				} else {
 					result["error"] = "delivery_unknown"
