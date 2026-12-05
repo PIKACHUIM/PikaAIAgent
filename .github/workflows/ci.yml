@@ -69,6 +69,14 @@ jobs:
         run: bun packages/workers/scripts/test-gateway-billing.mjs
         env:
           PIKA_TEST_DATABASE_URL: postgres://postgres:fixture@127.0.0.1:5432/pika_billing_test_ci
+      - name: Create isolated migration database
+        run: createdb -h 127.0.0.1 -U postgres pika_import_test_ci
+        env:
+          PGPASSWORD: fixture
+      - name: Verify import rollback and retry
+        run: node packages/workers/scripts/test-d1-import.mjs
+        env:
+          PIKA_TEST_DATABASE_URL: postgres://postgres:fixture@127.0.0.1:5432/pika_import_test_ci
 
   checks:
     runs-on: ubuntu-latest
