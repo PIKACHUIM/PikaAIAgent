@@ -40,6 +40,36 @@ jobs:
         env:
           PIKA_TEST_DATABASE_URL: postgres://postgres:fixture@localhost:5432/pika_test?sslmode=disable
 
+  gateway-settlement:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: fixture
+          POSTGRES_DB: pika_billing_test_ci
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.14
+      - run: pnpm install --frozen-lockfile
+      - name: D1 gateway settlement
+        run: bun packages/workers/scripts/test-gateway-billing.mjs
+      - name: PostgreSQL gateway settlement
+        run: bun packages/workers/scripts/test-gateway-billing.mjs
+        env:
+          PIKA_TEST_DATABASE_URL: postgres://postgres:fixture@127.0.0.1:5432/pika_billing_test_ci
+
   checks:
     runs-on: ubuntu-latest
     steps:
