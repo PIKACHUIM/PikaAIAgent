@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { configRoutes } from "./workspace-config";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
 import { getDb } from "../db";
@@ -95,6 +96,8 @@ remoteRoutes.post(
 		return c.json({ device: publicDevice(device), node_token: nodeToken }, 201);
 	},
 );
+
+remoteRoutes.route("/", configRoutes);
 
 const accountOnly = requireAuth;
 

@@ -17,6 +17,7 @@ import {
 	saveRecent,
 	type RecentSession,
 } from "~/lib/remote-recent";
+import { WorkspaceConfig } from "~/components/workspace-config";
 import { RemoteFiles } from "~/components/remote-files";
 import {
 	RemoteConversations,
@@ -480,6 +481,7 @@ function RuntimeStatus({
 					<Heading size="md" mt={3} mb={2}>
 						{workspace.name}
 					</Heading>
+					<WorkspaceConfig deviceId={deviceId} workspaceId={workspace.id} />
 					<RemoteFiles
 						resumeChat={target?.workspace_id === workspace.id}
 						socket={connection}

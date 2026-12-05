@@ -50,6 +50,45 @@ beforeAll(() => {
 
 afterAll(() => db.close());
 
+it("isolates workspace versions, restores immutable snapshots and omits MCP credentials", async () => {
+	for (const file of ["0004_skills_rules_mcp", "0015_workspace_config"]) {
+		db.exec(readFileSync(new URL(`../../migrations/${file}.sql`, import.meta.url), "utf8"));
+	}
+	db.exec(`CREATE TABLE agent_teams (id TEXT, user_id TEXT, name TEXT, roles TEXT);
+	 INSERT INTO agent_teams VALUES ('team','owner','Team','[{"name":"Expert","prompt":"Review"}]');
+	 INSERT INTO skills(id,owner_id,name,content,created_at,updated_at) VALUES ('s','owner','S','original','',''), ('private','other','Other','hidden','','');
+	 INSERT INTO rules(id,name,content,created_at,updated_at) VALUES ('r','R','shared rule','','');
+	 INSERT INTO mcp_servers(id,name,url,headers,created_at,updated_at) VALUES ('m','M','https://secret.invalid','hidden-token','','');`);
+	const token = `pika-node-${"b".repeat(64)}`;
+	const { sha256Hex } = await import("../lib/crypto");
+	db.prepare("INSERT INTO remote_devices(id,user_id,name,platform,pairing_hash,token_hash,created_at) VALUES ('cfg','owner','cfg','linux','cfg',?,'')").run(await sha256Hex(token));
+	const path = '/devices/cfg/workspaces/ws/config';
+	const call = (url: string, method = 'GET', headers: Record<string,string> = {}, body?: unknown) => remoteRoutes.request(url, { method, headers, body: JSON.stringify(body) }, env);
+	const node = { authorization: `Bearer ${token}` };
+	const refs = [{kind:'expert',id:'team'},{kind:'skill',id:'s'},{kind:'rule',id:'r'},{kind:'mcp',id:'m'}];
+	expect(await (await call(`${path}/current`,'GET',node)).json()).toEqual({version:null});
+	expect((await call(`${path}/catalog`,'GET',{'x-test-user':'other'})).status).toBe(404);
+	expect((await call(`${path}/versions`,'GET',{'x-api-key':'model'})).status).toBe(403);
+	const catalog = await (await call(`${path}/catalog`)).text();
+	expect(catalog).not.toMatch(/private|secret.invalid|hidden-token/);
+	expect((await call(`${path}/versions`,'POST',{}, {resources:[{kind:'skill',id:'private'}]})).status).toBe(404);
+	const save = async () => { const res = await call(`${path}/versions`, 'POST', {}, {resources:refs}); expect(res.status).toBe(201); return ((await res.json()) as { id:string }).id; };
+	const first = await save();
+	db.exec("UPDATE skills SET content='updated' WHERE id='s'");
+	const second = await save();
+	for (const [id, content] of [[second,'updated'],[first,'original']]) {
+		expect((await call(`${path}/active/${id}`,'PUT',{'x-test-user':'other'})).status).toBe(404);
+		expect((await call(`${path.replace('/ws/', '/ws2/')}/active/${id}`,'PUT')).status).toBe(404);
+		expect((await call(`${path}/active/${id}`,'PUT')).status).toBe(200);
+		const current = await (await call(`${path}/current`,'GET',node)).json() as {version:{id:string;resources:unknown[]}};
+		expect(current.version.id).toBe(id);
+		expect(current.version.resources).toEqual([{...refs[0],name:'Team',roles:[{name:'Expert',prompt:'Review'}]},{...refs[1], name:'S',content},{...refs[2],name:'R',content:'shared rule'},{...refs[3],name:'M'}]);
+	}
+	expect((await call(`${path}/current`)).status).toBe(401);
+	db.exec("UPDATE remote_devices SET revoked_at='now' WHERE id='cfg'");
+	expect((await call(`${path}/current`,'GET',node)).status).toBe(401);
+});
+
 it("registers once, lists only owned devices and hides revoked devices", async () => {
 	const issue = () =>
 		remoteRoutes.request("/pairings", { method: "POST" }, env);
