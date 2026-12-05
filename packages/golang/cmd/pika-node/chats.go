@@ -179,6 +179,7 @@ func (m *chatManager) prepare(ctx context.Context, cfg nodeConfig, req fileReque
 	turn, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	s.cancel = cancel
 	s.State = "running"
+	previousMessages := slices.Clone(s.messages)
 	s.messages = appendHistory(s.messages, chatMessage{"user", req.Text})
 	s.Cursor++
 	if m.save() != nil {
@@ -191,7 +192,33 @@ func (m *chatManager) prepare(ctx context.Context, cfg nodeConfig, req fileReque
 	path := m.programs[driver]
 	return nil, func() map[string]any {
 		defer cancel()
-		reply, upstream, err := m.run(turn, driver, path, root, history, upstream)
+		var reply string
+		var err error
+		var config turnConfig
+		refs, managed := cfg.ConfigPolicy[root]
+		if managed {
+			config, err = currentTurnConfig(turn, cfg, req.WorkspaceID, driver, refs)
+			if err != nil {
+				m.mu.Lock()
+				defer m.mu.Unlock()
+				s.cancel = nil
+				if s.State == "exited" {
+					return chatFailure(req, "stopped")
+				}
+				s.State = "idle"
+				s.messages = previousMessages
+				s.Cursor--
+				if m.save() != nil {
+					return chatFailure(req, "storage_failed")
+				}
+				return chatFailure(req, "config_unavailable")
+			}
+			// Start fresh so a previous version or MCP grant cannot survive runtime resume.
+			reply, _, err = runConfiguredChat(turn, driver, path, root, history, "", config)
+			upstream = ""
+		} else {
+			reply, upstream, err = m.run(turn, driver, path, root, history, upstream)
+		}
 		m.mu.Lock()
 		defer m.mu.Unlock()
 		s.cancel = nil
@@ -213,6 +240,9 @@ func (m *chatManager) prepare(ctx context.Context, cfg nodeConfig, req fileReque
 			return chatFailure(req, "storage_failed")
 		}
 		r := chatResult(req, s)
+		if managed {
+			r["config_version"] = config.version
+		}
 		r["text"] = reply
 		return r
 	}
@@ -231,6 +261,9 @@ func appendHistory(history []chatMessage, msg chatMessage) []chatMessage {
 	return history
 }
 func runChat(ctx context.Context, driver, path, root string, history []chatMessage, upstream string) (string, string, error) {
+	return runConfiguredChat(ctx, driver, path, root, history, upstream, turnConfig{})
+}
+func runConfiguredChat(ctx context.Context, driver, path, root string, history []chatMessage, upstream string, config turnConfig) (string, string, error) {
 	data, err := json.Marshal(history)
 	if err != nil {
 		return "", "", err
@@ -239,8 +272,9 @@ func runChat(ctx context.Context, driver, path, root string, history []chatMessa
 	if upstream != "" {
 		prompt = history[len(history)-1].Text
 	}
+	prompt = config.instructions + prompt
 	if driver == "workbuddy" {
-		reply, err := runBuddyACP(ctx, path, root, prompt, &upstream)
+		reply, err := runBuddyACP(ctx, path, root, prompt, &upstream, config.servers...)
 		return reply, upstream, err
 	}
 	var args []string

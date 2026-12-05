@@ -28,7 +28,7 @@ type acpFrame struct {
 	} `json:"params"`
 }
 
-func runBuddyACP(ctx context.Context, path, root, prompt string, resume *string) (string, error) {
+func runBuddyACP(ctx context.Context, path, root, prompt string, resume *string, servers ...acpHTTPServer) (string, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, path, "--acp", root)
@@ -48,9 +48,9 @@ func runBuddyACP(ctx context.Context, path, root, prompt string, resume *string)
 	stopRead := context.AfterFunc(ctx, func() { _ = output.Close(); _ = input.Close() })
 	defer stopRead()
 	defer func() { cancel(); input.Close(); output.Close(); cmd.Wait() }()
-	return buddyConversation(input, output, root, prompt, resume)
+	return buddyConversation(input, output, root, prompt, resume, servers...)
 }
-func buddyConversation(input io.Writer, output io.Reader, root, prompt string, resume *string) (string, error) {
+func buddyConversation(input io.Writer, output io.Reader, root, prompt string, resume *string, servers ...acpHTTPServer) (string, error) {
 	scan := bufio.NewScanner(output)
 	scan.Buffer(make([]byte, 4096), 256*1024)
 	enc := json.NewEncoder(input)
@@ -100,13 +100,22 @@ func buddyConversation(input io.Writer, output io.Reader, root, prompt string, r
 		Version      int `json:"protocolVersion"`
 		Capabilities struct {
 			Load bool `json:"loadSession"`
+			MCP  struct {
+				HTTP bool `json:"http"`
+			} `json:"mcpCapabilities"`
 		} `json:"agentCapabilities"`
 	}
 	if json.Unmarshal(hello, &version) != nil || version.Version != 1 {
 		return "", errors.New("unsupported ACP version")
 	}
 	method := "session/new"
-	params := map[string]any{"cwd": root, "mcpServers": []any{}}
+	if len(servers) > 0 && !version.Capabilities.MCP.HTTP {
+		return "", errors.New("ACP runtime lacks HTTP MCP support")
+	}
+	if servers == nil {
+		servers = []acpHTTPServer{}
+	}
+	params := map[string]any{"cwd": root, "mcpServers": servers}
 	if resume != nil && *resume != "" {
 		if !version.Capabilities.Load {
 			return "", errors.New("ACP cannot load saved session")

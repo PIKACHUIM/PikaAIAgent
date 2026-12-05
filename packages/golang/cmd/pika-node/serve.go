@@ -23,14 +23,15 @@ import (
 )
 
 type nodeConfig struct {
-	Server       string       `json:"server"`
-	DeviceID     string       `json:"device_id"`
-	Token        string       `json:"node_token"`
-	Workspaces   []string     `json:"-"`
-	AllowWrites  bool         `json:"-"`
-	Task         []string     `json:"-"`
-	AllowReplies bool         `json:"-"`
-	Chats        *chatManager `json:"-"`
+	Server       string          `json:"server"`
+	DeviceID     string          `json:"device_id"`
+	Token        string          `json:"node_token"`
+	Workspaces   []string        `json:"-"`
+	AllowWrites  bool            `json:"-"`
+	Task         []string        `json:"-"`
+	AllowReplies bool            `json:"-"`
+	Chats        *chatManager    `json:"-"`
+	ConfigPolicy workspacePolicy `json:"-"`
 }
 
 type runtimeInfo struct {
@@ -46,6 +47,7 @@ func serve(args []string) error {
 	flags := flag.NewFlagSet("serve", flag.ContinueOnError)
 	allowWrites := flags.Bool("allow-writes", false, "允许远程保存授权工作区的文本文件")
 	allowReplies := flags.Bool("allow-replies", false, "允许向授权工作区的编码助手发送消息")
+	policyFile := flags.String("workspace-config-policy", "", `本机授权 JSON 文件：{"规范工作区绝对路径":{"MCP资源ID":"http://127.0.0.1:端口/mcp"}}，空映射仅允许文本配置`)
 	chats := newChatManager()
 	flags.Func("allow-runtime", "授权一个聊天运行时（codex、claude-code、codebuddy、workbuddy），可重复指定", chats.authorize)
 	var workspaces []string
@@ -99,6 +101,10 @@ func serve(args []string) error {
 			return errors.New("工作区必须是目录")
 		}
 		cfg.Workspaces = append(cfg.Workspaces, resolved)
+	}
+	cfg.ConfigPolicy, err = loadWorkspacePolicy(*policyFile, cfg.Workspaces)
+	if err != nil {
+		return err
 	}
 	if err := chats.openStore(filepath.Join(root, "pika-node", "sessions"), cfg); err != nil {
 		return fmt.Errorf("打开节点会话: %w", err)
