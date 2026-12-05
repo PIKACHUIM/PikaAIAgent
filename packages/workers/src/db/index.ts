@@ -34,7 +34,8 @@ function buildDialect(env: AppEnv): Dialect {
 			cachedPool = postgres(connectionString, {
 				max: 5,
 				types: { int8: { to: 20, from: [20], serialize: String, parse: parsePgInt8 } },
-				fetch_types: false,
+				// postgres.js 3.4.5 needs the initial type query to wake cold reserve() calls.
+				fetch_types: true,
 			});
 		}
 		return new PostgresJSDialect({ postgres: cachedPool });

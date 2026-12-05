@@ -3,6 +3,7 @@
  */
 
 import { Hono } from "hono";
+import { gatewayIdempotency } from "../middleware/gateway-idempotency";
 import type { HonoApp } from "../types/hono";
 import { requireAuth, repo } from "../middleware/auth";
 import { badRequest, notFound } from "../lib/api-error";
@@ -18,12 +19,17 @@ import {
 	resolveUpstream,
 	toUpstreamError,
 } from "../services/upstream";
-import { assertCapability, generateImages, generateVideo } from "../services/media";
+import {
+	assertCapability,
+	generateImages,
+	generateVideo,
+} from "../services/media";
 import type { Model } from "../db/types";
 
 export const gatewayRoutes = new Hono<HonoApp>();
 
 gatewayRoutes.use("*", requireAuth);
+gatewayRoutes.use("*", gatewayIdempotency);
 
 gatewayRoutes.get("/models", async (c) => {
 	const models = await repo(c.env).models.listAll(true);
@@ -35,7 +41,9 @@ gatewayRoutes.get("/models", async (c) => {
 			created: Math.floor(new Date(m.created_at).getTime() / 1000),
 			owned_by: m.channel_id,
 			display_name: m.display_name,
-			capabilities: safeJson<Record<string, boolean>>(m.capabilities, { chat: true }),
+			capabilities: safeJson<Record<string, boolean>>(m.capabilities, {
+				chat: true,
+			}),
 			pricing: {
 				input_per_m_tokens_micros: m.input_price_per_m_tokens,
 				output_per_m_tokens_micros: m.output_price_per_m_tokens,
@@ -77,15 +85,17 @@ gatewayRoutes.post("/chat/completions", async (c) => {
 	const apiKeyId = c.get("apiKeyId");
 
 	const promptText = body.messages
-		.map((m) => (typeof m.content === "string" ? m.content : JSON.stringify(m.content ?? "")))
+		.map((m) =>
+			typeof m.content === "string"
+				? m.content
+				: JSON.stringify(m.content ?? ""),
+		)
 		.join("\n");
 	const estimatedPrompt = estimateTokens(promptText);
 
 	const start = Date.now();
-	const { res: upstreamRes, attempt: upstream } = await callUpstreamWithFailover(
-		c.env,
-		body.model,
-		{
+	const { res: upstreamRes, attempt: upstream } =
+		await callUpstreamWithFailover(c.env, body.model, {
 			path: "/chat/completions",
 			body: {
 				...body,
@@ -93,8 +103,7 @@ gatewayRoutes.post("/chat/completions", async (c) => {
 				stream: Boolean(body.stream),
 			},
 			signal: c.req.raw.signal,
-		},
-	);
+		});
 
 	if (!upstreamRes.ok) throw await toUpstreamError(upstreamRes, "对话");
 
@@ -112,6 +121,7 @@ gatewayRoutes.post("/chat/completions", async (c) => {
 			completionTokens,
 		});
 		await chargeUsage(c.env, user, {
+			requestId: c.get("requestId"),
 			model: upstream.model,
 			channelId: upstream.channel.id,
 			promptTokens,
@@ -129,44 +139,49 @@ gatewayRoutes.post("/chat/completions", async (c) => {
 	const reader = upstreamRes.body?.getReader();
 	if (!reader) throw new Error("上游未返回流");
 
+	const decoder = new TextDecoder();
 	let buffer = "";
+	let cancelled = false;
 	let completionText = "";
 	let usageTokens: { prompt?: number; completion?: number } = {};
 
 	const stream = new ReadableStream<Uint8Array>({
 		async pull(controller) {
 			const { done, value } = await reader.read();
-			if (done) {
-				// 结算
-				const promptTokens = usageTokens.prompt ?? estimatedPrompt;
-				const completionTokens = usageTokens.completion ?? estimateTokens(completionText);
-				const cost = computeCostMicros(model, multiplier, {
-					promptTokens,
-					completionTokens,
-				});
-				await chargeUsage(env, user, {
-					model,
-					channelId,
-					promptTokens,
-					completionTokens,
-					costMicros: cost,
-					apiKeyId,
-					requestDurationMs: Date.now() - start,
-				}).catch((err) => console.error("[Billing] 结算失败", err));
-				controller.close();
-				return;
-			}
-			controller.enqueue(value);
-
-			// 嗅探 usage 与文本
-			buffer += new TextDecoder().decode(value, { stream: true });
+			if (cancelled) return;
+			if (done) throw new Error("上游流缺少 [DONE] 结束事件");
+			buffer += decoder.decode(value, { stream: true });
 			const lines = buffer.split("\n");
 			buffer = lines.pop() ?? "";
 			for (const line of lines) {
 				const trimmed = line.trim();
 				if (!trimmed.startsWith("data:")) continue;
 				const payload = trimmed.slice(5).trim();
-				if (payload === "[DONE]") continue;
+				if (payload === "[DONE]") {
+					const promptTokens = usageTokens.prompt ?? estimatedPrompt;
+					const completionTokens =
+						usageTokens.completion ?? estimateTokens(completionText);
+					const cost = computeCostMicros(model, multiplier, {
+						promptTokens,
+						completionTokens,
+					});
+					await chargeUsage(env, user, {
+						requestId: c.get("requestId"),
+						model,
+						channelId,
+						promptTokens,
+						completionTokens,
+						costMicros: cost,
+						apiKeyId,
+						requestDurationMs: Date.now() - start,
+					});
+					if (!cancelled) {
+						controller.enqueue(value);
+						controller.close();
+					}
+					await reader.cancel();
+					return;
+				}
 				try {
 					const chunk = JSON.parse(payload) as {
 						usage?: { prompt_tokens?: number; completion_tokens?: number };
@@ -184,9 +199,11 @@ gatewayRoutes.post("/chat/completions", async (c) => {
 					/* 忽略非 JSON 行 */
 				}
 			}
+			controller.enqueue(value);
 		},
 		cancel(reason) {
-			void reader.cancel(reason);
+			cancelled = true;
+			return reader.cancel(reason);
 		},
 	});
 
@@ -224,11 +241,17 @@ gatewayRoutes.post("/images/generations", async (c) => {
 		n: body.n,
 		size: body.size,
 	});
-	const cost = computeCostMicros(upstream.model, multiplier, {
-		promptTokens: 0,
-		completionTokens: 0,
-	}, true);
+	const cost = computeCostMicros(
+		upstream.model,
+		multiplier,
+		{
+			promptTokens: 0,
+			completionTokens: 0,
+		},
+		true,
+	);
 	await chargeUsage(c.env, user, {
+		requestId: c.get("requestId"),
 		model: upstream.model,
 		channelId: upstream.channel.id,
 		promptTokens: 0,
@@ -270,11 +293,17 @@ gatewayRoutes.post("/videos/generations", async (c) => {
 		duration: body.duration,
 		aspectRatio: body.aspect_ratio,
 	});
-	const cost = computeCostMicros(upstream.model, multiplier, {
-		promptTokens: 0,
-		completionTokens: 0,
-	}, true);
+	const cost = computeCostMicros(
+		upstream.model,
+		multiplier,
+		{
+			promptTokens: 0,
+			completionTokens: 0,
+		},
+		true,
+	);
 	await chargeUsage(c.env, user, {
+		requestId: c.get("requestId"),
 		model: upstream.model,
 		channelId: upstream.channel.id,
 		promptTokens: 0,

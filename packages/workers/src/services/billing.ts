@@ -6,6 +6,7 @@ import type { AppEnv } from "../env";
 import type { Model, User } from "../db/types";
 import { repo } from "../middleware/auth";
 import { insufficientBalance } from "../lib/api-error";
+import { settle } from "./settlement";
 
 import {
 	computeCostMicros,
@@ -41,6 +42,7 @@ export async function chargeUsage(
 	env: AppEnv,
 	user: User,
 	params: {
+		requestId?: string;
 		model: Model;
 		channelId: string;
 		promptTokens: number;
@@ -50,44 +52,15 @@ export async function chargeUsage(
 		requestDurationMs?: number | null;
 	},
 ): Promise<void> {
-	const r = repo(env);
-	const { model, costMicros } = params;
-
-	await r.usageLogs.create({
-		user_id: user.id,
-		api_key_id: params.apiKeyId ?? null,
-		model: model.name,
-		channel_id: params.channelId,
-		request_tokens: params.promptTokens,
-		response_tokens: params.completionTokens,
-		cost_micros: costMicros,
-		status: "success",
-		request_duration_ms: params.requestDurationMs ?? null,
-	});
-
-	if (user.role === "admin" || costMicros <= 0) return;
-
-	let remaining = costMicros;
-	const subs = await r.subscriptions.listActiveByUser(user.id);
-	for (const sub of subs) {
-		if (remaining <= 0) break;
-		if (sub.remaining_quota_micros <= 0) continue;
-		const used = Math.min(sub.remaining_quota_micros, remaining);
-		await r.subscriptions.consumeQuota(sub.id, used);
-		remaining -= used;
-	}
-	if (remaining <= 0) return;
-
-	const fresh = (await r.users.findById(user.id)) ?? user;
-	const before = fresh.balance_micros;
-	const after = before - remaining;
-	await r.users.adjustBalance(fresh.id, -remaining);
-	await r.ledger.create({
-		user_id: fresh.id,
-		entry_type: "usage",
-		amount_micros: -remaining,
-		balance_before_micros: before,
-		balance_after_micros: after,
-		notes: `模型 ${model.name} 调用消耗`,
+	await settle(env, {
+		id: params.requestId ?? crypto.randomUUID(),
+		userId: user.id,
+		model: params.model.name,
+		channelId: params.channelId,
+		promptTokens: params.promptTokens,
+		completionTokens: params.completionTokens,
+		costMicros: params.costMicros,
+		apiKeyId: params.apiKeyId ?? null,
+		duration: params.requestDurationMs ?? null,
 	});
 }
