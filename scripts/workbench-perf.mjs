@@ -24,7 +24,7 @@ function p95(values) {
 		: null;
 }
 
-function checkBudget(run, bill) {
+export function checkBudget(run, bill) {
 	const missing = [];
 	if (
 		run.mode !== "stage" ||
@@ -49,7 +49,32 @@ function checkBudget(run, bill) {
 		modelFirstToken: null,
 	};
 	for (const [name, limit] of Object.entries(accepted)) {
-		const supplied = sameRun ? observations[name] : null;
+		const observed = sameRun ? observations[name] : null;
+		let supplied = observed;
+		if (name === "terminalEcho" || name === "networkRecovery") {
+			supplied = Array.isArray(observed)
+				? observed.map((sample) => {
+						const start =
+							name === "terminalEcho"
+								? sample?.inputAtMs
+								: sample?.networkRestoredAtMs;
+						const matched =
+							name === "terminalEcho"
+								? typeof sample?.inputMarker === "string" &&
+									sample.inputMarker.length > 0 &&
+									sample.inputMarker === sample.renderedMarker
+								: Number.isSafeInteger(sample?.acknowledgedCursor) &&
+									sample.acknowledgedCursor >= 0 &&
+									sample.acknowledgedCursor === sample.renderedCursor;
+						return matched &&
+							finite(start) &&
+							finite(sample?.visibleAtMs) &&
+							sample.evidence
+							? sample.visibleAtMs - start
+							: NaN;
+					})
+				: [];
+		}
 		const samples =
 			name === "firstScreen"
 				? (run.lanes ?? []).flatMap((l) => l.firstScreen ?? [])
@@ -102,7 +127,16 @@ function checkBudget(run, bill) {
 		quota[meter] = { ...m, fraction };
 		if (!valid || fraction >= 0.7) missing.push(meter);
 	}
-	return { pass: !missing.length, missing, latency, quota };
+	const diagnostics = Object.fromEntries(
+		[
+			["chatEcho", "echo"],
+			["socketHistoryRestore", "reconnect"],
+		].map(([label, key]) => {
+			const samples = (run.lanes ?? []).flatMap((l) => l[key] ?? []);
+			return [label, { n: samples.length, p95Ms: p95(samples) }];
+		}),
+	);
+	return { pass: !missing.length, missing, latency, quota, diagnostics };
 }
 
 async function run() {
@@ -347,7 +381,10 @@ if (mode === "evaluate") {
 	if (!result.pass) process.exitCode = 1;
 } else if (["smoke", "stage"].includes(mode)) {
 	await run();
-} else
+} else if (
+	import.meta.url ===
+	(await import("node:url")).pathToFileURL(process.argv[1] ?? "").href
+)
 	console.log(`smoke CONFIG RUN.json | stage CONFIG RUN.json --authorized-staging=https://approved-host | evaluate RUN.json [ACCOUNT-USAGE.json]
 CONFIG: origin,userId,accountId,environment,approvalReference,active:[{device_id,workspace_id,runtime_id,session_id}]. Stage requires 20 already paired devices in one dedicated Pika account, five distinct active nodes and disposable sessions with an authorized lightweight echo runtime. Use an isolated Cloudflare staging account, valid PIKA_PERF_TOKEN for the entire run and a single UTC day. Install Playwright Chromium (or set PLAYWRIGHT_LIB / CHROMIUM_PATH). Smoke takes 1 turn on 1 local node. Stage sends 1 message/minute/node for 2h, reconnects every 10 turns. Samples include browser automation and network interception overhead. First screen is navigation to rendered restored history, echo is Send to matching rendered user message including runtime completion, reconnect is close to restored history. Stage runner does not create or revoke devices.
-ACCOUNT-USAGE: {accountId,utcDay:'YYYY-MM-DD',source:'Cloudflare account usage',evidence,quotaEvidence,exportedAt,meters:{workerRequests:{used,limit},doRequests:{used,limit},doDurationGbSeconds:{used,limit},d1RowsRead:{used,limit},d1RowsWritten:{used,limit},d1StorageBytes:{used,limit}}}. Export actual full-account totals from Cloudflare usage/billing after UTC day closes. Use billable DO requests with the provider's message conversion and peak D1 stored bytes across the account. Supply evidence references and the applicable official quota source. Include other applications on the same account. Run evaluate separately for each load/account. Usage must be strictly below 70% of the approved Free limits (100000 requests, 100000 DO requests, 13000 GB-s, 5000000 rows read, 100000 rows written, 5000000000 bytes). Add observations:{runId,evidence,terminalEcho,networkRecovery,httpCpu,clientCenterRtt,centerNodeRtt,modelFirstToken} with raw millisecond arrays from the same run. Capture terminalEcho from real terminal input until its marker renders. For networkRecovery, record last acknowledged event before dropping the network, restore it, and time until that cursor is rendered. Record HTTP CPU from Worker invocation traces, RTT probes from both hops throughout the test, and model request to first streamed content token independently. Attach timestamped traces as evidence. Every RTT sample must be ≤100 ms. P95 targets are 2000/300/3000/5 ms for recent-session first screen, terminal echo, acknowledged-event recovery and HTTP CPU. Model first token has no ceiling. Browser chat echo and socket reopen timings are diagnostic only.`);
+ACCOUNT-USAGE: {accountId,utcDay:'YYYY-MM-DD',source:'Cloudflare account usage',evidence,quotaEvidence,exportedAt,meters:{workerRequests:{used,limit},doRequests:{used,limit},doDurationGbSeconds:{used,limit},d1RowsRead:{used,limit},d1RowsWritten:{used,limit},d1StorageBytes:{used,limit}}}. Export actual full-account totals from Cloudflare usage/billing after UTC day closes. Use billable DO requests with the provider's message conversion and peak D1 stored bytes across the account. Supply evidence references and the applicable official quota source. Include other applications on the same account. Run evaluate separately for each load/account. Usage must be strictly below 70% of the approved Free limits (100000 requests, 100000 DO requests, 13000 GB-s, 5000000 rows read, 100000 rows written, 5000000000 bytes). Add observations:{runId,evidence,terminalEcho,networkRecovery,httpCpu,clientCenterRtt,centerNodeRtt,modelFirstToken} from the same run. RTT, CPU and first-token observations are raw millisecond arrays. Each terminalEcho entry requires {inputAtMs,visibleAtMs,inputMarker,renderedMarker,evidence}; each networkRecovery entry requires {networkRestoredAtMs,visibleAtMs,acknowledgedCursor,renderedCursor,evidence}. Use a single monotonic timebase for each pair. Capture terminalEcho from real terminal input until its marker renders. For networkRecovery, record last acknowledged event before dropping the network, restore it, and time until that cursor is rendered. Record HTTP CPU from Worker invocation traces, RTT probes from both hops throughout the test, and model request to first streamed content token independently. Attach timestamped traces as evidence. Every RTT sample must be ≤100 ms. P95 targets are 2000/300/3000/5 ms for recent-session first screen, terminal echo, acknowledged-event recovery and HTTP CPU. Model first token has no ceiling. Browser chat echo and socket reopen timings are diagnostic only.`);
