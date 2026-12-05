@@ -49,6 +49,7 @@ import { useMessagesStore } from "~/stores/messages";
 import { useConversationsStore } from "~/stores/conversations";
 import { useModelsStore } from "~/stores/models";
 import { useAuthStore } from "~/stores/auth";
+import { RecentSessionLinks } from "~/components/recent-session-links";
 import { MobileDrawer } from "~/routes/layout";
 import type { Message, SearchResult, ChatFile } from "~/types";
 import { Feature } from "~/enums";
@@ -436,6 +437,7 @@ export default function Chat() {
 
 	return (
 		<VStack h="full" w="full">
+			{!params.id && !guest && <RecentSessionLinks />}
 			<HStack w="full" p={1}>
 				<Box display={{ base: "block", md: "none" }}>
 					<MobileDrawer />

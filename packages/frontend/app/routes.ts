@@ -17,6 +17,7 @@ export default [
 		route("workspaces", "routes/workspaces.tsx"),
 		route("workbench", "routes/workbench.tsx"),
 		route("agents", "routes/agents.tsx"),
+		route("devices", "routes/devices.tsx"),
 		route("recharge", "routes/recharge.tsx"),
 		route("local", "routes/local.tsx"),
 	]),

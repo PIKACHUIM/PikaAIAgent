@@ -1,0 +1,12 @@
+.remote-grid { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.45fr) minmax(0, 1.2fr); gap: 1rem; }
+.remote-grid > section { display: flex; min-width: 0; flex-direction: column; align-items: stretch; gap: .75rem; overflow-wrap: anywhere; }
+.remote-grid > section + section { padding-inline-start: 1rem; border-inline-start: 1px solid var(--chakra-colors-border); }
+.remote-panel-switch { display: none; }
+.remote-chat-select { appearance: auto; border: 1px solid var(--chakra-colors-border); background: var(--chakra-colors-bg); color: inherit; border-radius: .4rem; min-height: 2.75rem; width: 100%; padding: .4rem; }
+@media (max-width: 64rem) {
+ .remote-grid { grid-template-columns: minmax(0, 1fr); }
+ .remote-grid > section + section { border: 0; padding: 0; }
+ .remote-panel-switch { display: flex; gap: .25rem; padding-bottom: .5rem; border-bottom: 1px solid var(--chakra-colors-border); }
+ .remote-panel-switch button { flex: 1; min-height: 44px; }
+ .remote-grid:not([data-panel='files']) .remote-files-pane, .remote-grid:not([data-panel='editor']) .remote-editor-pane, .remote-grid:not([data-panel='chat']) .remote-chat-pane { display: none; }
+}
