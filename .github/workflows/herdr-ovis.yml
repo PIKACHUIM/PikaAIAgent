@@ -1,0 +1,59 @@
+name: Herdr and Ovis interoperability
+on:
+  workflow_dispatch:
+  push:
+    branches: [feat/remote-workbench]
+    paths:
+      - '.github/workflows/herdr-ovis.yml'
+      - 'packages/golang/cmd/pika-node/**'
+  pull_request:
+    paths:
+      - '.github/workflows/herdr-ovis.yml'
+      - 'packages/golang/cmd/pika-node/**'
+permissions:
+  contents: read
+jobs:
+  real-terminal:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: packages/golang/go.mod
+          cache: false
+      - name: Verify and install pinned official binaries
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          mkdir -p pika-tools
+          fetch() { curl --proto '=https' --proto-redir '=https' --retry 3 -fsSL "$1" -o "$2"; }
+          fetch https://releases.herdr.dev/core/0.1.23/herdr-core-linux-x86_64.tar.gz hc.tar.gz
+          echo 'c2779a183d8dae5183e08a3492b7fcb24e95d5da26386428365a884a9c02066d  hc.tar.gz' | sha256sum -c -
+          tar -xzf hc.tar.gz
+          install -m755 herdr-core pika-tools/hc
+          base=https://github.com/devswha/ovis/releases/download/v0.5.15
+          for file in ovis-server.json ovis-server.json.sig ovis-server-linux-x64; do fetch "$base/$file" "$file"; done
+          # Official Ed25519 key from v0.5.15/scripts/server-manifest.ts.
+          node --input-type=module <<'JS'
+          import { readFileSync } from 'node:fs';
+          import { createHash, createPublicKey, verify } from 'node:crypto';
+          const key = createPublicKey({format:'jwk', key:{kty:'OKP',crv:'Ed25519',x:Buffer.from('C8+dOD0gpFHoy008ZqHO89vXutaLqlt5uWyIh250OiY=','base64').toString('base64url')}});
+          const manifest = readFileSync('ovis-server.json');
+          const signature = Buffer.from(readFileSync('ovis-server.json.sig','utf8').trim(),'base64');
+          if (!verify(null,manifest,key,signature)) throw Error('Invalid Ovis manifest signature');
+          const release = JSON.parse(manifest);
+          const asset = release.assets['linux-x64'];
+          const binary = readFileSync('ovis-server-linux-x64');
+          if (release.schema !== 1 || release.version !== '0.5.15' || asset.file !== 'ovis-server-linux-x64' || asset.size !== binary.length || asset.sha256 !== createHash('sha256').update(binary).digest('hex')) throw Error('Ovis asset verification failed');
+          JS
+          install -m755 ovis-server-linux-x64 pika-tools/ovis-server
+          echo "$RUNNER_TEMP/pika-tools" >> "$GITHUB_PATH"
+      - name: Compare the real terminal before and after continuation
+        env:
+          PIKA_HERDR_OVIS_TEST: '1'
+          GOTMPDIR: /tmp
+        run: go -C packages/golang test -timeout 2m -run '^TestHerdrOvisInterop$' -count=1 -v ./cmd/pika-node
