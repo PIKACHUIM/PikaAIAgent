@@ -407,8 +407,10 @@ export interface RemoteDevice {
 }
 
 export interface Database {
+	gateway_claims: { id: string; owner: string; expires_at: string };
 	remote_pairings: RemotePairing;
 	remote_devices: RemoteDevice;
+	remote_recent_sessions: { user_id: string; device_id: string; workspace_id: string; runtime_id: string; session_id: string };
 	users: User;
 	conversations: Conversation;
 	messages: Message;
