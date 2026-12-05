@@ -3,25 +3,28 @@
  */
 
 import app from "./app";
-import { getDb } from "./db";
-import { Repo } from "./db/repo";
+import { runMaintenance } from "./services/maintenance";
 import type { AppEnv } from "./env";
-import { processPendingJobs } from "./services/media-jobs";
-import { runRoutines } from "./services/routines";
+
+export { RemoteRelay } from "./services/remote-relay";
 
 export default {
-	fetch: app.fetch,
+	fetch(request: Request, env: AppEnv, ctx: ExecutionContext) {
+		const match = new URL(request.url).pathname.match(
+			/^\/api\/remote\/v1\/socket\/([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/,
+		);
+		if (match && env.REMOTE_RELAY && !env.REMOTE_RELAY_URL) {
+			if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
+				return new Response(null, { status: 426 });
+			}
+			const protocol = request.headers.get("Sec-WebSocket-Protocol");
+			if (protocol !== "pika-remote-v1") return new Response(null, { status: 400 });
+			return env.REMOTE_RELAY.getByName(match[1]).fetch(request);
+		}
+		return app.fetch(request, env, ctx);
+	},
 
 	async scheduled(_event: ScheduledController, env: AppEnv, ctx: ExecutionContext) {
-		ctx.waitUntil(
-			(async () => {
-				const r = new Repo(getDb(env));
-				await r.refreshTokens.deleteExpired();
-				await r.verificationCodes.deleteExpired();
-				await r.qrLogins.deleteExpired();
-				await processPendingJobs(env);
-				await runRoutines(env);
-			})().catch((err) => console.error("[Cron]", err)),
-		);
+		ctx.waitUntil(runMaintenance(env).catch((err) => console.error("[Cron]", err)));
 	},
 } satisfies ExportedHandler<AppEnv>;

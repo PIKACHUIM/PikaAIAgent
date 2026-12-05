@@ -1,0 +1,17 @@
+[Unit]
+Description=Pika shared Hono business API
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=pika
+WorkingDirectory=/opt/pika/packages/workers
+EnvironmentFile=/etc/pika/center.env
+ExecStart=/usr/local/bin/bun scripts/selfhost.mjs
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

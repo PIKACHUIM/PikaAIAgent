@@ -24,32 +24,24 @@ function translate(source) {
 		.replace(/INSERT OR REPLACE INTO/gi, "INSERT INTO")
 		.replace(/\bINTEGER\b/gi, "BIGINT")
 		.replace(/\bREAL\b/gi, "DOUBLE PRECISION")
-		.replace(/CURRENT_TIMESTAMP/gi, "CURRENT_TIMESTAMP");
+		.replace(/\bADD COLUMN (?!IF NOT EXISTS\b)/gi, "ADD COLUMN IF NOT EXISTS ");
 }
 
 for (const file of files) {
 	const raw = await readFile(join(dir, file), "utf8");
-	const statements = translate(raw)
+	const statements = translate(raw.replace(/^\s*--[^\r\n]*/gm, ""))
 		.split(/;\s*(?:\r?\n|$)/)
 		.map((s) => s.trim())
-		.filter((s) => s && !s.startsWith("--"));
+		.filter(Boolean);
 
 	console.log(`[migrate] ${file} (${statements.length} statements)`);
 	for (const statement of statements) {
-		const isIgnore = /ON CONFLICT/i.test(statement);
-		const text = isIgnore ? statement : `${statement} ON CONFLICT DO NOTHING`;
+		const text = /^INSERT\s/i.test(statement) && !/ON CONFLICT/i.test(statement)
+			? `${statement} ON CONFLICT DO NOTHING`
+			: statement;
 		try {
 			await sql.unsafe(text);
 		} catch (err) {
-			// 建表语句不需要 ON CONFLICT，失败时回退原语句
-			if (/ON CONFLICT/i.test(text) && !/INSERT/i.test(statement)) {
-				try {
-					await sql.unsafe(statement);
-					continue;
-				} catch {
-					/* fallthrough */
-				}
-			}
 			console.error(`[migrate] 失败: ${statement.slice(0, 120)}`);
 			throw err;
 		}

@@ -244,6 +244,35 @@ remoteRoutes.post("/pairings", async (c) => {
 	return c.json({ code, expires_at: expiresAt }, 201);
 });
 
+const locatorId = z.string().min(1).max(256).regex(/^[^\u0000-\u001f\u007f]+$/);
+const recentSession = z.object({ device_id: z.string().uuid(), workspace_id: locatorId, runtime_id: locatorId, session_id: locatorId }).strict();
+
+remoteRoutes.get("/recent-session", async (c) => {
+	const session = await getDb(c.env).selectFrom("remote_recent_sessions as s")
+		.innerJoin("remote_devices as d", "d.id", "s.device_id")
+		.select(["s.device_id", "s.workspace_id", "s.runtime_id", "s.session_id"])
+		.where("s.user_id", "=", c.get("user")!.id).whereRef("d.user_id", "=", "s.user_id")
+		.where("d.revoked_at", "is", null).executeTakeFirst();
+	return c.json({ session: session ?? null });
+});
+
+remoteRoutes.put("/recent-session", bodyLimit({ maxSize: 4096 }), async (c) => {
+	const parsed = recentSession.safeParse(await c.req.json().catch(() => null));
+	if (!parsed.success) throw badRequest("会话标识无效");
+	const userId = c.get("user")!.id;
+	const { device_id, workspace_id, runtime_id, session_id } = parsed.data;
+	const saved = await getDb(c.env).insertInto("remote_recent_sessions")
+		.columns(["user_id", "device_id", "workspace_id", "runtime_id", "session_id"])
+		.expression((eb) => eb.selectFrom("remote_devices").select([
+			"user_id", "id as device_id", eb.val(workspace_id).as("workspace_id"),
+			eb.val(runtime_id).as("runtime_id"), eb.val(session_id).as("session_id"),
+		]).where("id", "=", device_id).where("user_id", "=", userId).where("revoked_at", "is", null))
+		.onConflict((oc) => oc.column("user_id").doUpdateSet(parsed.data))
+		.returning("user_id").executeTakeFirst();
+	if (!saved) throw notFound("设备不存在");
+	return c.body(null, 204);
+});
+
 remoteRoutes.get("/devices", async (c) => {
 	const devices = await getDb(c.env)
 		.selectFrom("remote_devices")

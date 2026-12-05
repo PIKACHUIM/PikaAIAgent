@@ -12,6 +12,13 @@ import type { Database } from "./types";
 let dbInstance: Kysely<Database> | null = null;
 let cachedPool: ReturnType<typeof postgres> | null = null;
 
+// The shared schema and JSON contract use JS numbers for SQLite INTEGER / PG BIGINT.
+export function parsePgInt8(text: string): number {
+	const value = Number(text);
+	if (!Number.isSafeInteger(value)) throw new RangeError("PostgreSQL BIGINT exceeds the safe integer range");
+	return value;
+}
+
 function buildDialect(env: AppEnv): Dialect {
 	const driver = (env.STORAGE_DRIVER ?? "d1").toLowerCase();
 
@@ -26,6 +33,7 @@ function buildDialect(env: AppEnv): Dialect {
 		if (!cachedPool) {
 			cachedPool = postgres(connectionString, {
 				max: 5,
+				types: { int8: { to: 20, from: [20], serialize: String, parse: parsePgInt8 } },
 				fetch_types: false,
 			});
 		}

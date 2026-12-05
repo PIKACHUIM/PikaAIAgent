@@ -4,6 +4,10 @@
   "servers": [{ "url": "/api/remote/v1" }],
   "security": [{ "account": [] }],
   "paths": {
+    "/recent-session": {
+      "get": { "operationId": "getRecentSession", "responses": { "200": { "description": "Account bookmark for a non-revoked device", "content": { "application/json": { "schema": { "type": "object", "required": ["session"], "properties": { "session": { "oneOf": [{"$ref":"#/components/schemas/RecentSession"},{"type":"null"}] } } } } } }, "default": { "$ref": "#/components/responses/Error" } } },
+      "put": { "operationId": "saveRecentSession", "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/RecentSession" } } } }, "responses": { "204": { "description": "Account bookmark saved" }, "default": { "$ref": "#/components/responses/Error" } } }
+    },
     "/pairings": {
       "post": {
         "operationId": "createPairing",
@@ -71,6 +75,16 @@
       "Error": { "description": "Request failed", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
     },
     "schemas": {
+      "RecentSession": {
+        "type": "object", "additionalProperties": false,
+        "required": ["device_id", "workspace_id", "runtime_id", "session_id"],
+        "properties": {
+          "device_id": {"type":"string","format":"uuid"},
+          "workspace_id": {"type":"string","minLength":1,"maxLength":256},
+          "runtime_id": {"type":"string","minLength":1,"maxLength":256},
+          "session_id": {"type":"string","minLength":1,"maxLength":256}
+        }
+      },
       "Device": {
         "type": "object", "required": ["id", "name", "platform", "presence", "last_seen_at"],
         "properties": {

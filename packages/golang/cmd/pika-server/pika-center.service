@@ -1,0 +1,16 @@
+[Unit]
+Description=Pika Go center
+Wants=pika-business.service
+After=network-online.target pika-business.service
+
+[Service]
+User=pika
+EnvironmentFile=/etc/pika/center.env
+ExecStart=/usr/local/bin/pika-server
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

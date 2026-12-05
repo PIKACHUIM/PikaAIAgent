@@ -41,6 +41,7 @@ beforeAll(() => {
 			"utf8",
 		),
 	);
+	db.exec(readFileSync(new URL("../../migrations/0013_recent_session.sql", import.meta.url), "utf8"));
 	remoteRoutes.onError((error, c) => {
 		const status = "status" in error ? error.status : 500;
 		return c.json({ message: error.message }, status as 400);
@@ -92,6 +93,18 @@ it("registers once, lists only owned devices and hides revoked devices", async (
 		).status,
 	).toBe(403);
 	const path = `/devices/${registration.device.id}`;
+	const bookmark = { device_id: registration.device.id, workspace_id: "ws", runtime_id: "codex", session_id: "one" };
+	const save = (user: string, session_id: string) => remoteRoutes.request("/recent-session", {
+		method: "PUT", headers: { "Content-Type": "application/json", "x-test-user": user },
+		body: JSON.stringify({ ...bookmark, session_id }),
+	}, env);
+	const latest = async (user: string) => (await remoteRoutes.request("/recent-session", { headers: { "x-test-user": user } }, env)).json();
+	expect(await latest("owner")).toEqual({ session: null });
+	expect((await save("owner", "one")).status).toBe(204);
+	expect((await save("owner", "two")).status).toBe(204);
+	expect((await save("other", "foreign")).status).toBe(404);
+	expect(await latest("other")).toEqual({ session: null });
+	expect(await latest("owner")).toEqual({ session: { ...bookmark, session_id: "two" } });
 	const issueTicket = (headers: Record<string, string>) =>
 		remoteRoutes.request(
 			`${path}/connection-tickets`,
@@ -151,5 +164,7 @@ it("registers once, lists only owned devices and hides revoked devices", async (
 	expect(
 		await (await remoteRoutes.request("/devices", {}, env)).json(),
 	).toEqual({ devices: [] });
+	expect(await latest("owner")).toEqual({ session: null });
+	expect((await save("owner", "revoked")).status).toBe(404);
 	expect((await issue()).status).toBe(201);
 });

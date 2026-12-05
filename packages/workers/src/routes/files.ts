@@ -6,7 +6,6 @@ import { Hono } from "hono";
 import type { HonoApp } from "../types/hono";
 import { repo, requireAuth } from "../middleware/auth";
 import { badRequest, forbidden, notFound, unauthorized } from "../lib/api-error";
-import { publicFileUrl } from "../services/media";
 import { getStorage } from "../lib/storage";
 
 export const fileRoutes = new Hono<HonoApp>();
@@ -27,11 +26,10 @@ fileRoutes.post("/upload", requireAuth, async (c) => {
 		.toString(36)
 		.slice(2, 8)}.${ext}`;
 	const buf = await file.arrayBuffer();
-	await c.env.BUCKET.put(key, buf, {
-		httpMetadata: { contentType: file.type || "application/octet-stream" },
-	});
+	const storage = getStorage(c.env);
+	await storage.put(key, buf, file.type || "application/octet-stream");
 
-	const url = publicFileUrl(c.env, key);
+	const url = storage.url(key);
 	const row = await repo(c.env).files.create({
 		url,
 		mime_type: file.type || "application/octet-stream",
