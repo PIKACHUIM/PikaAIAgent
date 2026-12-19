@@ -2,7 +2,7 @@
  * 浏览器扫码授权页
  *
  * 桌面端 / 移动端 APP 展示的二维码内容是这个地址；用户用手机扫码后，
- * 在浏览器里（已登录 Pika 账号）确认，APP 轮询到 CONFIRMED 后即可拿到 token。
+ * 在浏览器里（已登录 Sahayi 账号）确认，APP 轮询到 CONFIRMED 后即可拿到 token。
  */
 
 import {
@@ -87,7 +87,7 @@ export default function QrAuthorize() {
 				p={8}
 				textAlign="center"
 			>
-				<Heading size="lg">Pika AI 扫码登录</Heading>
+				<Heading size="lg">Sahayi 扫码登录</Heading>
 
 				{!content && (
 					<>
@@ -100,7 +100,7 @@ export default function QrAuthorize() {
 					<>
 						<Icon as={LuLogIn} boxSize={10} color="fg.muted" />
 						<Text>
-							请先在浏览器登录 Pika 账号，登录后会自动确认这次扫码。
+							请先在浏览器登录 Sahayi 账号，登录后会自动确认这次扫码。
 						</Text>
 						<Button asChild w="full">
 							<Link to={loginHref}>去登录</Link>

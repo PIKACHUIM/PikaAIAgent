@@ -84,7 +84,7 @@ app.get("/api/health", async (c) => {
 	return c.json(
 		{
 			ok,
-			app: c.env.APP_NAME ?? "Pika AI",
+			app: c.env.APP_NAME ?? "Sahayi",
 			storage: (c.env.STORAGE_DRIVER ?? "d1"),
 			db,
 			time: new Date().toISOString(),
@@ -95,7 +95,7 @@ app.get("/api/health", async (c) => {
 
 app.get("/api/config", (c) =>
 	c.json({
-		app_name: c.env.APP_NAME ?? "Pika AI",
+		app_name: c.env.APP_NAME ?? "Sahayi",
 		storage_driver: c.env.STORAGE_DRIVER ?? "d1",
 	}),
 );

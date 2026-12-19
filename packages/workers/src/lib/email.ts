@@ -11,8 +11,8 @@ export interface MailOptions {
 }
 
 export async function sendMail(env: AppEnv, opts: MailOptions): Promise<void> {
-	const from = env.MAIL_FROM ?? "noreply@pika.ai";
-	const name = env.APP_NAME ?? "Pika AI";
+	const from = env.MAIL_FROM ?? "noreply@sahayi.ai";
+	const name = env.APP_NAME ?? "Sahayi";
 
 	if (env.EMAIL) {
 		try {
@@ -69,7 +69,7 @@ export async function sendVerificationCode(
 	code: string,
 	type: "signup" | "signin" | "reset",
 ): Promise<void> {
-	const appName = env.APP_NAME ?? "Pika AI";
+	const appName = env.APP_NAME ?? "Sahayi";
 	await sendMail(env, {
 		to: email,
 		subject: `${appName} ${type === "signup" ? "注册验证码" : "登录验证码"}`,

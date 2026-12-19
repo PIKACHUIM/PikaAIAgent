@@ -1,4 +1,4 @@
-module pikaai/remote
+module sahayiai/remote
 
 go 1.25.0
 

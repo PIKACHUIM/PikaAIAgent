@@ -18,7 +18,7 @@ export default {
 				return new Response(null, { status: 426 });
 			}
 			const protocol = request.headers.get("Sec-WebSocket-Protocol");
-			if (protocol !== "pika-remote-v1") return new Response(null, { status: 400 });
+			if (protocol !== "sahayi-remote-v1") return new Response(null, { status: 400 });
 			return env.REMOTE_RELAY.getByName(match[1]).fetch(request);
 		}
 		return app.fetch(request, env, ctx);

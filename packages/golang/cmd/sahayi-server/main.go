@@ -20,7 +20,7 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 	_ "github.com/jackc/pgx/v5/stdlib"
-	"pikaai/remote/internal/relay"
+	"sahayiai/remote/internal/relay"
 )
 
 const prefix = "/api/remote/v1"
@@ -28,7 +28,7 @@ const dateFormat = "2006-01-02T15:04:05.000Z"
 
 var codePattern = regexp.MustCompile(`^[A-Z0-9]{12}$`)
 var devicePattern = regexp.MustCompile(`^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$`)
-var tokenPattern = regexp.MustCompile(`^pika-node-[a-f0-9]{64}$`)
+var tokenPattern = regexp.MustCompile(`^sahayi-node-[a-f0-9]{64}$`)
 
 type center struct {
 	db         *sql.DB
@@ -54,10 +54,10 @@ type device struct {
 }
 
 func main() {
-	key, origin := os.Getenv("JWT_SECRET"), os.Getenv("PIKA_PUBLIC_URL")
+	key, origin := os.Getenv("JWT_SECRET"), os.Getenv("SAHAYI_PUBLIC_URL")
 	base, err := url.Parse(origin)
 	if len(key) < 32 || err != nil || base.Scheme != "https" || base.Hostname() == "" || base.User != nil || base.RawQuery != "" || base.Fragment != "" || (base.Path != "" && base.Path != "/") {
-		log.Fatal("Set JWT_SECRET (32+ characters) and PIKA_PUBLIC_URL (HTTPS origin)")
+		log.Fatal("Set JWT_SECRET (32+ characters) and SAHAYI_PUBLIC_URL (HTTPS origin)")
 	}
 	db, err := sql.Open("pgx", os.Getenv("DATABASE_URL"))
 	if err != nil {
@@ -70,16 +70,16 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	business, err := newBusinessProxy(os.Getenv("PIKA_BUSINESS_PORT"))
+	business, err := newBusinessProxy(os.Getenv("SAHAYI_BUSINESS_PORT"))
 	if err != nil {
 		log.Fatal(err)
 	}
 	app := &center{
 		business: business,
 		db:       db, signingKey: []byte(key), relay: relay.NewCenter(),
-		origin: strings.TrimRight(origin, "/"), assets: os.Getenv("PIKA_ASSETS_DIR"), setupToken: os.Getenv("SETUP_TOKEN"),
+		origin: strings.TrimRight(origin, "/"), assets: os.Getenv("SAHAYI_ASSETS_DIR"), setupToken: os.Getenv("SETUP_TOKEN"),
 	}
-	addr := os.Getenv("PIKA_SERVER_ADDR")
+	addr := os.Getenv("SAHAYI_SERVER_ADDR")
 	if addr == "" {
 		addr = "127.0.0.1:8787"
 	}
@@ -162,12 +162,12 @@ func bearer(r *http.Request) string {
 func (c *center) account(next func(http.ResponseWriter, *http.Request, string)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		value := bearer(r)
-		if strings.HasPrefix(value, "sk-pika-") || r.Header.Get("X-API-Key") != "" {
+		if strings.HasPrefix(value, "sk-sahayi-") || r.Header.Get("X-API-Key") != "" {
 			fail(w, 403, "forbidden", "请使用账号会话管理设备")
 			return
 		}
 		claims := jwt.MapClaims{}
-		_, err := jwt.ParseWithClaims(value, claims, func(*jwt.Token) (any, error) { return c.signingKey, nil }, jwt.WithValidMethods([]string{"HS256"}), jwt.WithIssuer("pika-ai"), jwt.WithExpirationRequired())
+		_, err := jwt.ParseWithClaims(value, claims, func(*jwt.Token) (any, error) { return c.signingKey, nil }, jwt.WithValidMethods([]string{"HS256"}), jwt.WithIssuer("sahayi"), jwt.WithExpirationRequired())
 		user, _ := claims.GetSubject()
 		if err != nil || user == "" || claims["typ"] != "access" {
 			fail(w, 401, "unauthorized", "未登录或凭证已失效")
@@ -257,7 +257,7 @@ func (c *center) redeem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := device{ID: uuid(), Name: name, Platform: payload.Platform, Presence: "unknown"}
-	token := "pika-node-" + randomHex(32)
+	token := "sahayi-node-" + randomHex(32)
 	now := time.Now().UTC().Format(dateFormat)
 	err = c.db.QueryRowContext(r.Context(), `INSERT INTO remote_devices (id,user_id,name,platform,pairing_hash,token_hash,created_at)
  SELECT $1,p.user_id,$2,$3,p.code_hash,$4,$5 FROM remote_pairings p JOIN users u ON u.id=p.user_id

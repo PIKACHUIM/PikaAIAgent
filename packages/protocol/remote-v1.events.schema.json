@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Pika remote WebSocket frames v1",
+  "title": "Sahayi remote WebSocket frames v1",
   "description": "JSON control frames. A connection starts with auth and must receive ready before exchanging other frames. The node is authoritative for capabilities, session IDs, command outcomes and replay cursors. Bulk terminal and preview streams require a separate transport contract.",
   "oneOf": [
     { "$ref": "#/$defs/Auth" },

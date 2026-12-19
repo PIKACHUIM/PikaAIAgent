@@ -16,12 +16,12 @@ import (
 	"time"
 )
 
-// PIKA_HERDR_OVIS_TEST=1 go test -run '^TestHerdrOvisInterop$' -count=1 -v
+// SAHAYI_HERDR_OVIS_TEST=1 go test -run '^TestHerdrOvisInterop$' -count=1 -v
 // Requires vendor-verified hc and ovis-server binaries on PATH. Run in a disposable
 // OS account/CI runner: hc may import the OS user's login environment on startup.
 func TestHerdrOvisInterop(t *testing.T) {
-	if os.Getenv("PIKA_HERDR_OVIS_TEST") != "1" {
-		t.Skip("set PIKA_HERDR_OVIS_TEST=1 on an isolated runner with hc and ovis-server")
+	if os.Getenv("SAHAYI_HERDR_OVIS_TEST") != "1" {
+		t.Skip("set SAHAYI_HERDR_OVIS_TEST=1 on an isolated runner with hc and ovis-server")
 	}
 	hc, err := exec.LookPath("hc")
 	if err != nil {
@@ -39,7 +39,7 @@ func TestHerdrOvisInterop(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	marker := "pika-" + strings.ToLower(rand.Text()[:12])
+	marker := "sahayi-" + strings.ToLower(rand.Text()[:12])
 	token := rand.Text()
 	l, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
@@ -182,7 +182,7 @@ func eventually(t *testing.T, ready func() bool) {
 }
 func TestLiveTerminalFixture(t *testing.T) {
 	marker := os.Args[len(os.Args)-1]
-	if !strings.HasPrefix(marker, "pika-") {
+	if !strings.HasPrefix(marker, "sahayi-") {
 		t.Skip("child of real hc only")
 	}
 	fmt.Println("ready-" + marker)

@@ -34,8 +34,8 @@ describe("sendMail", () => {
 		expect(send).toHaveBeenCalledTimes(1);
 		const message = send.mock.calls[0][0];
 		expect(message.to).toBe("user@example.com");
-		expect(message.from.email).toBe("noreply@pika.ai");
-		expect(message.from.name).toBe("Pika AI");
+		expect(message.from.email).toBe("noreply@sahayi.ai");
+		expect(message.from.name).toBe("Sahayi");
 		expect(message.text).toContain("你的验证码是");
 		expect(message.text).not.toContain("<b>");
 		expect(fetchSpy).not.toHaveBeenCalled();

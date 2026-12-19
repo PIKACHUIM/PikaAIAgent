@@ -33,7 +33,7 @@ export const requireAuth = createMiddleware<HonoApp>(async (c, next) => {
 
 	const r = repo(c.env);
 
-	if (token.startsWith("sk-pika-")) {
+	if (token.startsWith("sk-sahayi-")) {
 		const hash = await sha256Hex(token);
 		const key = await r.apiKeys.findByHash(hash);
 		if (!key || key.status !== "active") throw unauthorized("API Key 无效或已吊销");

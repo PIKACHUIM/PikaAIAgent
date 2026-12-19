@@ -1,3 +1,3 @@
-package com.pika.ai
+package com.sahayi.app
 
 class MainActivity : TauriActivity()

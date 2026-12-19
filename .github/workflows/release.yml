@@ -73,8 +73,8 @@ jobs:
           set -euo pipefail
           mkdir -p ci-artifacts/release-logs
           if [ -f release-build.log ]; then tail -n 400 release-build.log > "ci-artifacts/release-logs/${{ matrix.artifact }}.log"; else echo "no build log" > "ci-artifacts/release-logs/${{ matrix.artifact }}.log"; fi
-          git config user.name "pika-ci"
-          git config user.email "ci@pika.ai"
+          git config user.name "sahayi-ci"
+          git config user.email "ci@sahayi.ai"
           git checkout -B "ci-logs/release-${{ matrix.artifact }}"
           git add -f ci-artifacts
           git commit -m "ci: release build log (${{ matrix.artifact }})" || echo "nothing to commit"
@@ -82,7 +82,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: pika-ai-${{ matrix.artifact }}
+          name: sahayi-${{ matrix.artifact }}
           path: release-artifacts/*
           if-no-files-found: warn
       - name: Upload to draft release
@@ -93,5 +93,5 @@ jobs:
         run: |
           set -euo pipefail
           gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || \
-            gh release create "$GITHUB_REF_NAME" --draft --title "Pika AI $GITHUB_REF_NAME" --notes "Pika AI $GITHUB_REF_NAME"
+            gh release create "$GITHUB_REF_NAME" --draft --title "Sahayi $GITHUB_REF_NAME" --notes "Sahayi $GITHUB_REF_NAME"
           gh release upload "$GITHUB_REF_NAME" release-artifacts/* --clobber

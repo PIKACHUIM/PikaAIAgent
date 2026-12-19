@@ -120,7 +120,7 @@ function DeviceManager({ userId }: { userId: string }) {
 					gap={2}
 				>
 					<Text fontWeight="medium">在要配对的设备上运行节点命令</Text>
-					<Code overflowWrap="anywhere">pika-node pair --server {base}</Code>
+					<Code overflowWrap="anywhere">sahayi-node pair --server {base}</Code>
 					<Text>
 						按提示输入 <Code fontSize="md">{pairing.data.code}</Code>
 					</Text>
@@ -130,7 +130,7 @@ function DeviceManager({ userId }: { userId: string }) {
 					</Text>
 					<Text fontSize="sm">
 						在设备上运行{" "}
-						<Code>pika-node serve --workspace &quot;项目目录&quot;</Code>{" "}
+						<Code>sahayi-node serve --workspace &quot;项目目录&quot;</Code>{" "}
 						以共享工作区。需要远程保存时，加上 <Code>--allow-writes</Code>。
 					</Text>
 				</VStack>
@@ -321,7 +321,7 @@ function RuntimeStatus({
 		)
 			.then(({ ticket, socket_url }) => {
 				if (abort.signal.aborted) return;
-				socket = new WebSocket(socket_url, "pika-remote-v1");
+				socket = new WebSocket(socket_url, "sahayi-remote-v1");
 				socket.onopen = () =>
 					socket?.send(JSON.stringify({ type: "auth", version: 1, ticket }));
 				socket.onmessage = ({ data }) => {
@@ -379,7 +379,7 @@ function RuntimeStatus({
 							setStatus(
 								event.online
 									? "设备在线"
-									: "设备离线，请在设备上运行 pika-node serve",
+									: "设备离线，请在设备上运行 sahayi-node serve",
 							);
 							setConnection(event.online ? (socket ?? null) : null);
 							if (!event.online) {

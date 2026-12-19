@@ -7,7 +7,7 @@ interface __BaseEnv_Env {
 	BROWSER: BrowserRun;
 	AI: Ai;
 	ASSETS: Fetcher;
-	APP_NAME: "Pika AI";
+	APP_NAME: "Sahayi";
 	STORAGE_DRIVER: "d1";
 	CORS_ORIGINS: "";
 }

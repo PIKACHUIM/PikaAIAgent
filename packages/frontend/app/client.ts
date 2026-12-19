@@ -62,7 +62,7 @@ configureAuth({
 
 function syncApiBase(): void {
 	const conn = useConnectionStore.getState().active();
-	if (conn?.mode === "pika" && conn.baseUrl) setApiBase(conn.baseUrl);
+	if (conn?.mode === "sahayi" && conn.baseUrl) setApiBase(conn.baseUrl);
 }
 
 if (typeof window !== "undefined") {
@@ -85,7 +85,7 @@ function providerKey(profile: ConnectionProfile): string | null {
 /** 第三方模式下从上游刷新模型列表 */
 export async function refreshProviderModels(profile?: ConnectionProfile | null): Promise<void> {
 	const conn = profile ?? useConnectionStore.getState().active();
-	if (!conn || conn.mode === "pika") return;
+	if (!conn || conn.mode === "sahayi") return;
 	const key = providerKey(conn);
 	if (!key) return;
 	const models = await listProviderModels({ baseUrl: conn.baseUrl, apiKey: key });
@@ -279,13 +279,13 @@ export const chatClient = {
 		return api.deleteMessage(args.messageId);
 	},
 
-	/** SSE 流式对话；Pika 模式走云端网关，第三方模式直连上游 */
+	/** SSE 流式对话；Sahayi 模式走云端网关，第三方模式直连上游 */
 	async *streamChatCompletion(
 		req: StreamChatCompletionRequest,
 		opts?: { signal?: AbortSignal },
 	): AsyncGenerator<StreamChunk> {
 		const conn = useConnectionStore.getState().active();
-		const useProvider = Boolean(conn && conn.mode !== "pika") && Boolean(providerKey(conn!));
+		const useProvider = Boolean(conn && conn.mode !== "sahayi") && Boolean(providerKey(conn!));
 		const wantsImage = req.features?.includes(Feature.GENERATE_IMAGE);
 
 		if (!useProvider && isLocalMode()) {

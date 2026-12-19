@@ -15,7 +15,7 @@ func newBusinessProxy(port string) (http.Handler, error) {
 	}
 	n, err := strconv.Atoi(port)
 	if err != nil || n < 1 || n > 65535 {
-		return nil, errors.New("invalid PIKA_BUSINESS_PORT")
+		return nil, errors.New("invalid SAHAYI_BUSINESS_PORT")
 	}
 	target := &url.URL{Scheme: "http", Host: "127.0.0.1:" + strconv.Itoa(n)}
 	return &httputil.ReverseProxy{

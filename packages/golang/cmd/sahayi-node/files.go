@@ -99,7 +99,7 @@ func workspaceFile(cfg nodeConfig, req fileRequest) map[string]any {
 	if req.Revision != revision {
 		return fail("conflict")
 	}
-	temp := filepath.Join(filepath.Dir(name), ".pika-"+rand.Text())
+	temp := filepath.Join(filepath.Dir(name), ".sahayi-"+rand.Text())
 	file, err := root.OpenFile(temp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode.Perm())
 	if err != nil {
 		return fail("unavailable")

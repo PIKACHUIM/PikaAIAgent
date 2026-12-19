@@ -56,7 +56,7 @@ remoteRoutes.post(
 		const { code, name, platform } = parsed.data;
 		const db = getDb(c.env);
 		const codeHash = await sha256Hex(code);
-		const nodeToken = `pika-node-${randomHex()}`;
+		const nodeToken = `sahayi-node-${randomHex()}`;
 		const tokenHash = await sha256Hex(nodeToken);
 		const id = crypto.randomUUID();
 		const now = new Date().toISOString();
@@ -106,7 +106,7 @@ remoteRoutes.post(
 	async (c, next) => {
 		const token = c.req
 			.header("authorization")
-			?.match(/^Bearer (pika-node-[a-f0-9]{64})$/)?.[1];
+			?.match(/^Bearer (sahayi-node-[a-f0-9]{64})$/)?.[1];
 		if (!token) return accountOnly(c, next);
 		const device = await getDb(c.env)
 			.selectFrom("remote_devices")

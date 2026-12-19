@@ -352,7 +352,7 @@ export interface AgentRun {
 	user_id: string;
 	goal: string;
 	model: string;
-	status: "running" | "succeeded" | "failed";
+	status: "running" | "succeeded" | "failed" | "canceled";
 	plan: string | null;
 	result: string | null;
 	error_message: string | null;

@@ -3,10 +3,29 @@
  */
 
 import { Hono } from "hono";
-import type { HonoApp } from "../types/hono";
+import { z } from "zod";
+import {
+	badRequest,
+	forbidden,
+	notFound,
+	unauthorized,
+} from "../lib/api-error";
 import { repo, requireAuth } from "../middleware/auth";
-import { badRequest, forbidden, notFound, unauthorized } from "../lib/api-error";
-import { planTasks, runTeam, type PlannedTask, type TeamRole } from "../services/agents";
+import {
+	MAX_ROLE_NAME,
+	MAX_ROLE_PROMPT,
+	MAX_RUN_TASKS,
+	MAX_TASK_TEXT,
+	MAX_TEAM_ROLES,
+	type PlannedTask,
+	type TeamRole,
+	billAgentUsage,
+	planTasksWithUsage,
+	runTeam,
+	startTeamRun,
+} from "../services/agents";
+import { assertCanSpend } from "../services/billing";
+import type { HonoApp } from "../types/hono";
 
 export const agentRoutes = new Hono<HonoApp>();
 agentRoutes.use("*", requireAuth);
@@ -16,6 +35,69 @@ const DEFAULT_ROLES: TeamRole[] = [
 	{ name: "工程师", prompt: "你负责给出可落地的技术方案与实现细节。" },
 	{ name: "评审", prompt: "你负责检查风险、遗漏与更简单的替代方案。" },
 ];
+
+const roleSchema = z.object({
+	name: z.string().trim().min(1).max(MAX_ROLE_NAME),
+	prompt: z.string().trim().max(MAX_ROLE_PROMPT).optional(),
+});
+const rolesSchema = z
+	.array(roleSchema)
+	.min(1)
+	.max(MAX_TEAM_ROLES)
+	.refine(
+		(roles) => new Set(roles.map((role) => role.name)).size === roles.length,
+		"角色名称不能重复",
+	);
+const teamCreateSchema = z.object({
+	name: z.string().trim().min(1).max(100),
+	description: z.string().trim().max(1000).optional(),
+	roles: rolesSchema.optional(),
+});
+const teamPatchSchema = z
+	.object({
+		name: z.string().trim().min(1).max(100).optional(),
+		description: z.string().trim().max(1000).optional(),
+		roles: rolesSchema.optional(),
+	})
+	.refine(
+		(body) =>
+			body.name !== undefined ||
+			body.description !== undefined ||
+			body.roles !== undefined,
+		"至少需要修改一个字段",
+	);
+const plannedTaskSchema = z.object({
+	role: z.string().trim().min(1).max(MAX_ROLE_NAME),
+	task: z.string().trim().min(1).max(MAX_TASK_TEXT),
+});
+const planRequestSchema = z.object({
+	goal: z.string().trim().min(1).max(8000),
+	model: z.string().trim().min(1).max(200),
+});
+const runRequestSchema = z.object({
+	goal: z.string().trim().min(1).max(8000),
+	model: z.string().trim().min(1).max(200),
+	plan: z.array(plannedTaskSchema).min(1).max(MAX_RUN_TASKS).optional(),
+	async: z.boolean().optional(),
+});
+
+async function parseBody<T>(
+	request: { json: () => Promise<unknown> },
+	schema: z.ZodType<T>,
+): Promise<T> {
+	const raw = await request.json().catch(() => null);
+	const parsed = schema.safeParse(raw);
+	if (!parsed.success) {
+		throw badRequest(
+			parsed.error.issues[0]?.message || "请求参数无效",
+			parsed.error.issues.map((issue) => ({
+				path: issue.path.join("."),
+				message: issue.message,
+			})),
+		);
+	}
+	return parsed.data;
+}
 
 agentRoutes.get("/teams", async (c) => {
 	const user = c.get("user");
@@ -27,19 +109,13 @@ agentRoutes.get("/teams", async (c) => {
 agentRoutes.post("/teams", async (c) => {
 	const user = c.get("user");
 	if (!user) throw unauthorized();
-	const body = (await c.req.json()) as {
-		name?: string;
-		description?: string;
-		roles?: TeamRole[];
-	};
-	if (!body.name) throw badRequest("name 必填");
-	const roles =
-		Array.isArray(body.roles) && body.roles.length > 0 ? body.roles : DEFAULT_ROLES;
+	const body = await parseBody(c.req, teamCreateSchema);
+	const roles = body.roles ?? DEFAULT_ROLES;
 	const team = await repo(c.env).agentTeams.create({
 		user_id: user.id,
 		name: body.name,
 		description: body.description,
-		roles: JSON.stringify(roles.slice(0, 6)),
+		roles: JSON.stringify(roles),
 	});
 	return c.json({ team });
 });
@@ -51,15 +127,13 @@ agentRoutes.patch("/teams/:id", async (c) => {
 	const team = await r.agentTeams.findById(c.req.param("id"));
 	if (!team) throw notFound("团队不存在");
 	if (team.user_id !== user.id) throw forbidden();
-	const body = (await c.req.json()) as {
-		name?: string;
-		description?: string;
-		roles?: TeamRole[];
-	};
+	const body = await parseBody(c.req, teamPatchSchema);
 	const updated = await r.agentTeams.update(team.id, {
 		...(body.name !== undefined ? { name: body.name } : {}),
-		...(body.description !== undefined ? { description: body.description } : {}),
-		...(body.roles ? { roles: JSON.stringify(body.roles.slice(0, 6)) } : {}),
+		...(body.description !== undefined
+			? { description: body.description }
+			: {}),
+		...(body.roles !== undefined ? { roles: JSON.stringify(body.roles) } : {}),
 	});
 	return c.json({ team: updated });
 });
@@ -82,11 +156,15 @@ agentRoutes.post("/teams/:id/plan", async (c) => {
 	const team = await r.agentTeams.findById(c.req.param("id"));
 	if (!team) throw notFound("团队不存在");
 	if (team.user_id !== user.id) throw forbidden();
-	const body = (await c.req.json()) as { goal?: string; model?: string };
-	if (!body.goal) throw badRequest("goal 必填");
-	if (!body.model) throw badRequest("model 必填");
-	const tasks = await planTasks(c.env, body.model, team, body.goal);
-	return c.json({ tasks });
+	const body = await parseBody(c.req, planRequestSchema);
+	await assertCanSpend(c.env, user);
+	const planned = await planTasksWithUsage(c.env, body.model, team, body.goal);
+	const cost = await billAgentUsage(c.env, user, body.model, planned.usage);
+	return c.json({
+		tasks: planned.tasks,
+		fallback: planned.fallback,
+		cost_micros: cost,
+	});
 });
 
 agentRoutes.post("/teams/:id/run", async (c) => {
@@ -96,20 +174,33 @@ agentRoutes.post("/teams/:id/run", async (c) => {
 	const team = await r.agentTeams.findById(c.req.param("id"));
 	if (!team) throw notFound("团队不存在");
 	if (team.user_id !== user.id) throw forbidden();
-	const body = (await c.req.json()) as {
-		goal?: string;
-		model?: string;
-		plan?: PlannedTask[];
-	};
-	if (!body.goal) throw badRequest("goal 必填");
-	if (!body.model) throw badRequest("model 必填");
-
-	const run = await runTeam(c.env, user, {
+	const body = await parseBody(c.req, runRequestSchema);
+	await assertCanSpend(c.env, user);
+	const params = {
 		team,
 		goal: body.goal,
 		model: body.model,
-		plan: body.plan,
-	});
+		plan: body.plan as PlannedTask[] | undefined,
+	};
+
+	if (body.async) {
+		const { run, done } = await startTeamRun(c.env, user, params);
+		const settled = done.catch((err) => {
+			console.error("[Agent] 后台运行失败", run.id, err);
+			return null;
+		});
+		let scheduled = false;
+		try {
+			c.executionCtx.waitUntil(settled);
+			scheduled = true;
+		} catch {
+			/* 非 Worker 请求上下文（本地测试/自托管）没有 waitUntil */
+		}
+		if (!scheduled) void settled;
+		return c.json({ run }, 202);
+	}
+
+	const run = await runTeam(c.env, user, params);
 	return c.json({ run });
 });
 
@@ -127,4 +218,22 @@ agentRoutes.get("/runs/:id", async (c) => {
 	if (!run) throw notFound("运行记录不存在");
 	if (run.user_id !== user.id && user.role !== "admin") throw forbidden();
 	return c.json({ run });
+});
+
+agentRoutes.post("/runs/:id/cancel", async (c) => {
+	const user = c.get("user");
+	if (!user) throw unauthorized();
+	const r = repo(c.env);
+	const run = await r.agentRuns.findById(c.req.param("id"));
+	if (!run) throw notFound("运行记录不存在");
+	if (run.user_id !== user.id) throw forbidden();
+	if (run.status === "canceled") return c.json({ run });
+	if (run.status !== "running") throw badRequest("运行已结束，无法取消");
+	const canceled = await r.agentRuns.cancel(run.id, user.id);
+	if (!canceled) {
+		const latest = await r.agentRuns.findById(run.id);
+		if (latest && latest.status !== "running") return c.json({ run: latest });
+		throw badRequest("运行已结束，无法取消");
+	}
+	return c.json({ run: canceled });
 });

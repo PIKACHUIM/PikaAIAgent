@@ -145,7 +145,7 @@ func currentTurnConfig(ctx context.Context, cfg nodeConfig, workspace, driver st
 			if !ok || driver != "workbuddy" {
 				return result, errors.New("MCP 未在此工作区授权或运行时不支持 HTTP MCP")
 			}
-			result.servers = append(result.servers, acpHTTPServer{"http", "pika-" + stableID(r.ID), endpoint, []string{}})
+			result.servers = append(result.servers, acpHTTPServer{"http", "sahayi-" + stableID(r.ID), endpoint, []string{}})
 		default:
 			return result, errors.New("未知配置资源")
 		}

@@ -1,7 +1,7 @@
 <div align="center">
-  <img src="./assets/branding/pika-ai-logo.svg" width="112" height="112" alt="Pika AI" />
+  <img src="./assets/branding/sahayi-logo.svg" width="112" height="112" alt="Sahayi" />
 
-  <h1>Pika AI</h1>
+  <h1>Sahayi</h1>
 
   <p><em>A self-hosted AI workspace for chat, generation, agents and billing</em></p>
 
@@ -26,7 +26,7 @@
 
 ## Introduction
 
-Pika AI is a self-hostable AI workspace. The cloud side is a Hono service on Cloudflare Workers plus a React console, with the user surface and the admin console on the same origin. Tauri 2 packages the client for Windows, macOS, Linux, Android and iOS, exposing the user surface only.
+Sahayi is a self-hostable AI workspace. The cloud side is a Hono service on Cloudflare Workers plus a React console, with the user surface and the admin console on the same origin. Tauri 2 packages the client for Windows, macOS, Linux, Android and iOS, exposing the user surface only.
 
 Everything you would reach for on a daily basis lives behind one entry point:
 
@@ -39,7 +39,7 @@ Upstreams can be connected in three independent ways:
 
 - **Guest** — talk to any OpenAI-compatible endpoint directly with your own base URL and key.
 - **sub2api** — sign in to sub2api, list and switch keys, toggle models per key.
-- **Pika Cloud** — sign in to sync cloud models and credits; every request is metered through `/v1`.
+- **Sahayi Cloud** — sign in to sync cloud models and credits; every request is metered through `/v1`.
 
 > Self-hosting means the database, object storage, upstream channels and payment account are yours to prepare. The repo ships the implementation and deployment path, not model credits.
 
@@ -49,13 +49,13 @@ Upstreams can be connected in three independent ways:
 | --- | --- |
 | **Chat** | Multiple conversations, streaming output, model switching, Markdown and code highlighting |
 | **Built-in tools** | Web search (`BRAVE_API_KEY`), page fetching and image generation; shares its tool loop with MCP and runs under permission tiers |
-| **Connection modes** | Guest direct connect, sub2api key switching, Pika Cloud credits — all on the same chat UI |
+| **Connection modes** | Guest direct connect, sub2api key switching, Sahayi Cloud credits — all on the same chat UI |
 | **Image and video** | OpenAI-compatible image generation and MiniMax / Grok async video jobs advanced by Cron |
 | **Workspaces** | Upload files, extract zips, import GitHub archives, browse and download |
 | **Local workspace** | Desktop only: browse/edit files, run PATH commands or explicit shell commands and create per-task git worktrees inside a confined directory |
 | **Skills / MCP** | Skills, Rules, MCP and SkillHub; enabled content is injected into the system prompt and MCP tools join the chat |
 | **Workbench** | Notes, tasks, memories and Cron automations |
-| **Agent teams** | Multi-role goal decomposition, parallel execution, run history and cost |
+| **Agent teams** | Multi-role goal decomposition, batched parallel execution, plan preview, async progress and cancellation, run history and cost |
 | **Billing** | Plans, custom top-up, redeem codes, order history; admins can confirm payments manually |
 | **Admin console** | Dashboard, users and balances, group multipliers, channels and models, plans and codes, usage logs, site settings, payment orders |
 
@@ -64,7 +64,7 @@ Upstreams can be connected in three independent ways:
 
 - Money is stored as integer micro-units, 1 CNY = 1,000,000, and converted only for display — no floating point drift.
 - Charges consume subscription quota first and balance second, writing both a usage log and a ledger entry; payment callbacks fulfil orders idempotently.
-- Upstream channel keys are encrypted with AES-GCM; user API keys are stored as SHA-256 plus the `sk-pika-` prefix, with the plaintext shown once at creation.
+- Upstream channel keys are encrypted with AES-GCM; user API keys are stored as SHA-256 plus the `sk-sahayi-` prefix, with the plaintext shown once at creation.
 - Built-in tools and MCP tools run through the same loop; permission tiers decide which tools a conversation may use.
 - Enabled Rules / Skills are injected into the system prompt and stop applying on the next turn once disabled.
 - Video jobs are asynchronous: the row is created first, then Cron advances the state every 6 hours.
@@ -77,7 +77,7 @@ Upstreams can be connected in three independent ways:
 1. **Deploy the cloud side** — prepare D1 (or PostgreSQL) and R2 (or S3), set secrets, run migrations and deploy the Worker.
 2. **Create the admin** — register the first account, or pin the address with `ADMIN_EMAIL`; it becomes an admin automatically.
 3. **Configure upstreams** — add channels under “Admin → Channels / Models”, test connectivity and set pricing and capabilities.
-4. **Connect a client** — pick guest, sub2api or Pika Cloud; desktop can additionally open the local workspace.
+4. **Connect a client** — pick guest, sub2api or Sahayi Cloud; desktop can additionally open the local workspace.
 5. **Use it** — chat, image and video generation, agent teams, workspaces and the workbench.
 6. **Operate** — plans and redeem codes, order confirmation, usage and balance review.
 
@@ -88,8 +88,8 @@ Upstreams can be connected in three independent ways:
 Requirements: Node.js 22, pnpm 10, Rust (desktop only) and a Wrangler login (deploy only).
 
 ```bash
-git clone https://github.com/PIKACHUIM/PikaAIAgent.git
-cd PikaAIAgent
+git clone https://github.com/PIKACHUIM/Sahayi.git
+cd Sahayi
 pnpm install
 
 pnpm --filter workers db:migrate:local
@@ -128,19 +128,19 @@ Worker breakpoints rely on the CDP port opened by `wrangler dev --inspector-port
 
 1. Add an upstream and models under “Admin → Channels / Models”; without them chat and generation have nothing to call.
 2. Set prices and group multipliers; create a plan or redeem code if you want top-ups.
-3. Connect the client through guest, sub2api or Pika Cloud.
+3. Connect the client through guest, sub2api or Sahayi Cloud.
 4. Confirm the selected models advertise image or video capability before using generation.
 
 ## Billing and gateway
 
 - Amounts are integers in micro-CNY, 1 CNY = 1,000,000.
 - Users are billed through their group multiplier; admins are fixed at 1.0. A request is rejected when both balance and subscription quota are empty.
-- `/v1` is the OpenAI-compatible gateway, authenticated with a user key prefixed `sk-pika-`. It serves `/v1/models`, `/v1/chat/completions`, `/v1/images/generations` and `/v1/videos/generations`.
+- `/v1` is the OpenAI-compatible gateway, authenticated with a user key prefixed `sk-sahayi-`. It serves `/v1/models`, `/v1/chat/completions`, `/v1/images/generations` and `/v1/videos/generations`.
 - Failed upstream calls fail over across channels; billing and the usage log only happen after success.
 
 ```bash
 curl https://<your-domain>/v1/chat/completions \
-  -H "Authorization: Bearer sk-pika-..." \
+  -H "Authorization: Bearer sk-sahayi-..." \
   -H "Content-Type: application/json" \
   -d '{"model":"<model-name>","messages":[{"role":"user","content":"hello"}],"stream":true}'
 ```
@@ -183,7 +183,7 @@ pnpm test        # vitest: billing, crypto, MD5, zpay signing, connection modes 
 5. Visit `/setup` to create the first admin (the login page redirects there while the database has no users; set `SETUP_TOKEN` to require a token)
 6. Smoke test: `bash scripts/smoke-prod.sh https://<your-domain>`
 
-The `database_id` in `packages/workers/wrangler.jsonc` must point at your own D1 database (`npx wrangler d1 create pika-ai`); the Worker is named `aiagents-work`. `/api/*` and `/v1/*` are served by the Worker, everything else falls back to the frontend assets. The “server address” field on the login and setup pages accepts any Pika cloud URL and is persisted in localStorage.
+The `database_id` in `packages/workers/wrangler.jsonc` must point at your own D1 database (`npx wrangler d1 create sahayi`); the Worker is named `sahayi`. `/api/*` and `/v1/*` are served by the Worker, everything else falls back to the frontend assets. The “server address” field on the login and setup pages accepts any Sahayi cloud URL and is persisted in localStorage.
 
 <details>
 <summary><strong>Before going live</strong> (click to expand)</summary>
@@ -221,7 +221,7 @@ pnpm tauri android build  # Android (requires SDK/NDK)
 pnpm tauri ios build      # iOS (requires Xcode and signing)
 ```
 
-The desktop app has no same-origin backend, so it falls back to the built-in API base `https://aiwork.524228.xyz`; override it with `VITE_API_URL` at build time (or the `VITE_API_URL` repository variable). The sign-in page can also point at any Pika cloud temporarily.
+The desktop app has no same-origin backend, so it falls back to the built-in API base `https://aiwork.524228.xyz`; override it with `VITE_API_URL` at build time (or the `VITE_API_URL` repository variable). The sign-in page can also point at any Sahayi cloud temporarily.
 
 <details>
 <summary><strong>Platform requirements and CI</strong> (click to expand)</summary>
@@ -239,7 +239,7 @@ cd packages/frontend && pnpm tauri android build --apk
 
 The APK lands in `src-tauri/gen/android/app/build/outputs/apk/universal/release/`. Without `src-tauri/gen/android/keystore.properties`, the release variant falls back to the debug key so the APK is installable; for store releases create that file (gitignored) with `storeFile` / `storePassword` / `keyAlias` / `keyPassword`.
 
-On Windows, `tauri android build` needs Developer Mode for symlinks. Without it, build each ABI manually (setting `CARGO_TARGET_<ABI>_LINKER`, `CC_<abi>`, `AR_<abi>`, `WRY_ANDROID_PACKAGE=com.pika.ai`, `WRY_ANDROID_LIBRARY=app_lib`, `TAURI_ANDROID_PROJECT_PATH=<abs>/src-tauri/gen/android`), copy `libapp_lib.so` into `gen/android/app/src/main/jniLibs/<abi>/`, then run `./gradlew :app:assembleUniversalRelease` with the `rustBuild*Release` tasks excluded.
+On Windows, `tauri android build` needs Developer Mode for symlinks. Without it, build each ABI manually (setting `CARGO_TARGET_<ABI>_LINKER`, `CC_<abi>`, `AR_<abi>`, `WRY_ANDROID_PACKAGE=com.sahayi.app`, `WRY_ANDROID_LIBRARY=app_lib`, `TAURI_ANDROID_PROJECT_PATH=<abs>/src-tauri/gen/android`), copy `libapp_lib.so` into `gen/android/app/src/main/jniLibs/<abi>/`, then run `./gradlew :app:assembleUniversalRelease` with the `rustBuild*Release` tasks excluded.
 
 **GitHub Actions**:
 
@@ -248,7 +248,7 @@ On Windows, `tauri android build` needs Developer Mode for symlinks. Without it,
 - `.github/workflows/android.yml` / `ios.yml` — manual. The Android job installs SDK 34, build-tools 34.0.0 and NDK 27 itself and produces an APK (`ANDROID_HOME` and `ANDROID_SDK_ROOT` must point at the same directory). The iOS job runs on `macos-15-intel` with a pre-26 Xcode and `--target x86_64` to produce an unsigned simulator `.app`: on Intel hosts Tauri CLI 2.5's `xcode-script` only compiles the `x86_64-apple-ios` static library, while the xcodegen project defaults to `ARCHS = (arm64, x86_64)`, so the arm64 slice always fails with `ld: library 'app' not found`; the workflow therefore pins `ARCHS` to `(x86_64)` after `ios init`
 - `.github/workflows/deploy.yml` — manual; verifies the D1 binding, builds the frontend, applies remote migrations, deploys the Worker and runs `scripts/smoke-prod.sh` (requires `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, optional `PROD_URL`)
 
-Archive local artifacts in the repo-root `dist/` folder (gitignored): `pika-ai-windows-<ver>-setup.exe`, `pika-ai-windows-<ver>.msi`, `pika-ai-windows-<ver>-portable.exe`, `pika-ai-android-<ver>.apk`, `pika-ai-macos-<ver>-arm64.dmg`, `pika-ai-macos-<ver>-x64.dmg`, `pika-ai-ios-<ver>-simulator.zip`.
+Archive local artifacts in the repo-root `dist/` folder (gitignored): `sahayi-windows-<ver>-setup.exe`, `sahayi-windows-<ver>.msi`, `sahayi-windows-<ver>-portable.exe`, `sahayi-android-<ver>.apk`, `sahayi-macos-<ver>-arm64.dmg`, `sahayi-macos-<ver>-x64.dmg`, `sahayi-ios-<ver>-simulator.zip`.
 
 </details>
 
@@ -256,20 +256,26 @@ Archive local artifacts in the repo-root `dist/` folder (gitignored): `pika-ai-w
 
 ```text
 packages/
-├─ workers/          Hono Worker: /api/*, /v1/*, Cron and migrations
-│  ├─ src/routes/    auth, chat, agents, media, payments, gateway, admin
-│  ├─ src/services/  billing, upstream, tool loop, MCP, media jobs
-│  └─ migrations/    D1 / PostgreSQL migrations
-├─ frontend/
-│  ├─ app/routes/    chat, connect, media, skills, workbench, admin
-│  └─ src-tauri/     Tauri shell, icons and mobile projects
-assets/branding/     Brand assets (SVG / PNG)
-docs/                Screenshots
-scripts/             Smoke test and client launcher
-.github/workflows/   CI, release and deploy
+├─ workers/             Hono Worker: /api/*, /v1/*, Durable Object relay, Cron and migrations
+│  ├─ src/routes/       auth, chat, agents, media, payments, gateway, remote devices, admin
+│  ├─ src/services/     billing, upstream, tool loop, MCP, media jobs, agent runs, remote relay
+│  └─ migrations/       D1 / PostgreSQL migrations
+├─ frontend/            React 19 console and Tauri 2 client
+│  ├─ app/routes/       chat, device workbench, agents, media, skills, workbench, admin
+│  ├─ app/components/   remote files/chat/config, chat and shared UI components
+│  └─ src-tauri/        Tauri shell, icons and mobile projects
+├─ golang/              Go node, self-hosted center and relay
+│  ├─ cmd/sahayi-node/    device node: Herdr/Ovis terminals, workspace config, runtime chat
+│  ├─ cmd/sahayi-server/  self-hosted center: auth, billing, gateway, device config
+│  ├─ cmd/sahayi-relay/   standalone WebSocket relay
+│  └─ internal/relay/   relay core logic
+├─ protocol/            remote workbench OpenAPI and event protocol
+└─ nodejs/              reserved Node.js backend directory (not implemented yet)
+assets/branding/        Brand assets (SVG / PNG)
+docs/                   Screenshots
+scripts/                Smoke, performance and client launcher scripts
+.github/workflows/      CI (including real Herdr/Ovis checks), release and deploy
 ```
-
-`packages/golang` and `packages/nodejs` are reserved placeholders with no implementation yet.
 
 ## API map
 
@@ -278,14 +284,15 @@ scripts/             Smoke test and client launcher
 | `/api/auth` | Signup, email codes, password/code sign-in, refresh, QR login |
 | `/api/user` | Profile, balance, usage, subscriptions, redeem, models, API keys |
 | `/api/chat` | Conversation CRUD and SSE chat (with MCP tool loop) |
-| `/api/agents` | Agent team CRUD, runs, run history |
+| `/api/agents` | Agent team CRUD, plan preview, sync/async runs, cancellation, run history |
+| `/api/remote/v1` | Device pairing, remote workbench and relay connection tickets |
 | `/api/payments` | Plans, orders, zpay/NowPayments callbacks, admin confirmation |
 | `/api/media` | Image generation, video jobs, media library |
 | `/api/skills` | Skills / Rules / MCP / SkillHub |
 | `/api/workspaces` | Workspaces and files |
 | `/api/notes` `/api/tasks` `/api/memories` `/api/automations` | Workbench |
 | `/api/admin` | Admin console |
-| `/v1` | OpenAI-compatible gateway (`sk-pika-` key auth) |
+| `/v1` | OpenAI-compatible gateway (`sk-sahayi-` key auth) |
 
 ## Notes
 
@@ -313,7 +320,7 @@ scripts/             Smoke test and client launcher
 - Upstream channel keys are encrypted with AES-GCM; user API keys are stored only as hashes plus a prefix.
 - Payment callbacks verify signature and amount; fulfilment is idempotent.
 - Cloud workspaces only store and browse files; the desktop local workspace confines files and commands to the app data directory: direct execution accepts PATH program names only, shell mode is explicit, both run with a confined cwd, and git worktrees live under `.worktrees/`.
-- Guest mode keeps the base URL and key locally and never uploads them; Pika Cloud requests are metered through `/v1`.
+- Guest mode keeps the base URL and key locally and never uploads them; Sahayi Cloud requests are metered through `/v1`.
 
 ## Related projects
 

@@ -1,5 +1,5 @@
-// Run with Bun. Default: ephemeral Miniflare D1. PG: PIKA_TEST_DATABASE_URL must
-// point to a newly created empty, loopback database named pika_billing_test_*.
+// Run with Bun. Default: ephemeral Miniflare D1. PG: SAHAYI_TEST_DATABASE_URL must
+// point to a newly created empty, loopback database named sahayi_billing_test_*.
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { readFile } from "node:fs/promises";
@@ -7,7 +7,7 @@ import postgres from "postgres";
 import app from "../src/app.ts";
 import { signAccessToken } from "../src/lib/jwt.ts";
 import { getDb } from "../src/db/index.ts";
-const url = process.env.PIKA_TEST_DATABASE_URL;
+const url = process.env.SAHAYI_TEST_DATABASE_URL;
 const env = {
 	JWT_SECRET: "test-key-only",
 	STORAGE_DRIVER: url ? "postgres" : "d1",
@@ -17,7 +17,7 @@ if (url) {
 	const u = new URL(url);
 	assert.ok(
 		["localhost", "127.0.0.1"].includes(u.hostname) &&
-			/^\/pika_billing_test_\w+$/.test(u.pathname),
+			/^\/sahayi_billing_test_\w+$/.test(u.pathname),
 	);
 	const sql = postgres(url);
 	env.DATABASE_URL = url;

@@ -144,8 +144,8 @@ export default function Settings() {
 				</Heading>
 				<Text fontSize="sm" color="fg.muted" mb={2}>
 					{activeConnection
-						? `当前：${activeConnection.label}（${activeConnection.mode}）· ${activeConnection.baseUrl || "Pika 同源"}`
-						: "当前：Pika 云端（登录后可用）"}
+						? `当前：${activeConnection.label}（${activeConnection.mode}）· ${activeConnection.baseUrl || "Sahayi 同源"}`
+						: "当前：Sahayi 云端（登录后可用）"}
 				</Text>
 				<Link to="/connect">
 					<Button size="sm" variant="outline">

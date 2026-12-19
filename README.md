@@ -1,7 +1,7 @@
 <div align="center">
-  <img src="./assets/branding/pika-ai-logo.svg" width="112" height="112" alt="Pika AI" />
+  <img src="./assets/branding/sahayi-logo.svg" width="112" height="112" alt="Sahayi" />
 
-  <h1>Pika AI</h1>
+  <h1>Sahayi</h1>
 
   <p><em>可自托管的 AI 工作台：对话、生成、Agent 与计费一体化</em></p>
 
@@ -26,7 +26,7 @@
 
 ## 项目简介
 
-Pika AI 是一个可自托管的 AI 工作台。云端是一个跑在 Cloudflare Workers 上的 Hono 服务加 React 控制台，用户端与管理后台共用同一个站点；客户端用 Tauri 2 打包到 Windows、macOS、Linux、Android 与 iOS，只开放用户态。
+Sahayi 是一个可自托管的 AI 工作台。云端是一个跑在 Cloudflare Workers 上的 Hono 服务加 React 控制台，用户端与管理后台共用同一个站点；客户端用 Tauri 2 打包到 Windows、macOS、Linux、Android 与 iOS，只开放用户态。
 
 它把日常会用到的 AI 能力收在同一个入口：
 
@@ -39,7 +39,7 @@ Pika AI 是一个可自托管的 AI 工作台。云端是一个跑在 Cloudflare
 
 - **免登录**：本地直连任意 OpenAI 兼容服务，自填 Base URL 与 Key；
 - **sub2api**：登录 sub2api，拉取并切换 Key，按 Key 启停模型；
-- **Pika 云端**：登录后同步云端模型与额度，统一走 `/v1` 网关计费。
+- **Sahayi 云端**：登录后同步云端模型与额度，统一走 `/v1` 网关计费。
 
 > 自托管意味着数据库、对象存储、上游渠道与收款账号都由你自己准备。仓库提供完整实现与部署流程，不附带任何模型额度。
 
@@ -49,13 +49,13 @@ Pika AI 是一个可自托管的 AI 工作台。云端是一个跑在 Cloudflare
 | --- | --- |
 | **对话** | 多会话、流式输出、模型切换、Markdown 与代码高亮 |
 | **内置工具** | 联网搜索（`BRAVE_API_KEY`）、网页抓取、生图；与 MCP 工具共用调用循环，按权限分级执行 |
-| **接入方式** | 免登录直连、sub2api Key 切换、Pika 云端额度，共用同一套对话界面 |
+| **接入方式** | 免登录直连、sub2api Key 切换、Sahayi 云端额度，共用同一套对话界面 |
 | **生图与视频** | OpenAI 兼容生图、MiniMax / Grok 异步视频任务，进度由 Cron 推进 |
 | **工作空间** | 上传文件、解压 zip、从 GitHub 归档导入、浏览与下载 |
 | **本地工作区** | 桌面端在受限目录内浏览/编辑文件、执行 PATH 命令或显式 Shell 命令，可为任务创建 git worktree；移动端与浏览器不可用 |
 | **Skills / MCP** | Skills、Rules、MCP 与 SkillHub；启用内容注入 system prompt，MCP 工具参与对话 |
 | **工作台** | 笔记、任务、记忆、自动化（Cron） |
-| **Agent 团队** | 多角色拆解目标、并行执行、记录运行结果与费用 |
+| **Agent 团队** | 多角色拆解目标、分批并行执行、计划预览、异步进度与取消、记录运行结果与费用 |
 | **充值** | 套餐、自定义金额、兑换码、订单记录；管理员可手动确认到账 |
 | **管理后台** | 仪表盘、用户与余额、分组倍率、渠道与模型、套餐 / 兑换码、用量日志、站点设置、支付订单 |
 
@@ -64,7 +64,7 @@ Pika AI 是一个可自托管的 AI 工作台。云端是一个跑在 Cloudflare
 
 - 金额一律用「微元」整数存储，1 元 = 1,000,000，只在展示时换算，避免浮点误差。
 - 扣费先消耗订阅额度、再扣余额，同时写用量日志与账本；支付回调按订单幂等发放。
-- 上游渠道 Key 用 AES-GCM 加密；用户 API Key 只保存 SHA-256 与 `sk-pika-` 前缀，明文只在创建时出现一次。
+- 上游渠道 Key 用 AES-GCM 加密；用户 API Key 只保存 SHA-256 与 `sk-sahayi-` 前缀，明文只在创建时出现一次。
 - 内置工具与 MCP 工具走同一条工具调用循环，权限分级决定当前会话可用的工具。
 - 启用的 Rules / Skills 会注入 system prompt，关闭后下一轮请求立即失效。
 - 视频任务是异步的：先落库，再由 Cron（每 6 小时）推进状态。
@@ -77,7 +77,7 @@ Pika AI 是一个可自托管的 AI 工作台。云端是一个跑在 Cloudflare
 1. **部署云端**：准备 D1（或 PostgreSQL）与 R2（或 S3），配置 secrets，执行迁移并部署 Worker。
 2. **建立管理员**：注册第一个账号，或用 `ADMIN_EMAIL` 指定邮箱，它会自动获得管理员权限。
 3. **配置上游**：在「管理后台 → 渠道 / 模型」添加上游、测试连通性、设置价格与能力。
-4. **接入客户端**：按需选择免登录、sub2api 或 Pika 云端；桌面端可再打开本地工作区。
+4. **接入客户端**：按需选择免登录、sub2api 或 Sahayi 云端；桌面端可再打开本地工作区。
 5. **日常使用**：对话、生图与视频、Agent 团队、工作空间与工作台。
 6. **运营**：套餐与兑换码、订单确认、用量与余额核对。
 
@@ -88,8 +88,8 @@ Pika AI 是一个可自托管的 AI 工作台。云端是一个跑在 Cloudflare
 要求：Node.js 22、pnpm 10、Rust（仅桌面端）、Wrangler 账号（仅部署）。
 
 ```bash
-git clone https://github.com/PIKACHUIM/PikaAIAgent.git
-cd PikaAIAgent
+git clone https://github.com/PIKACHUIM/Sahayi.git
+cd Sahayi
 pnpm install
 
 pnpm --filter workers db:migrate:local
@@ -128,19 +128,19 @@ Worker 断点依赖 `wrangler dev --inspector-port 9229` 暴露的 CDP 端口，
 
 1. 进「管理后台 → 渠道 / 模型」添加上游与模型，否则对话与生成没有可用模型。
 2. 设置价格与分组倍率；需要充值则先建套餐或生成兑换码。
-3. 客户端按免登录、sub2api 或 Pika 云端接入。
+3. 客户端按免登录、sub2api 或 Sahayi 云端接入。
 4. 生图与视频要确认所选模型具备对应能力。
 
 ## 计费与网关
 
 - 金额以「微元」整数存储，1 元 = 1,000,000。
 - 用户按分组倍率计价，管理员固定 1.0；余额与订阅额度都为空时会拒绝请求。
-- `/v1` 是 OpenAI 兼容网关，用 `sk-pika-` 开头的用户 Key 鉴权，支持 `/v1/models`、`/v1/chat/completions`、`/v1/images/generations` 与 `/v1/videos/generations`。
+- `/v1` 是 OpenAI 兼容网关，用 `sk-sahayi-` 开头的用户 Key 鉴权，支持 `/v1/models`、`/v1/chat/completions`、`/v1/images/generations` 与 `/v1/videos/generations`。
 - 上游调用失败会按渠道做故障转移，成功后才扣费并写用量日志。
 
 ```bash
 curl https://<你的域名>/v1/chat/completions \
-  -H "Authorization: Bearer sk-pika-..." \
+  -H "Authorization: Bearer sk-sahayi-..." \
   -H "Content-Type: application/json" \
   -d '{"model":"<模型名>","messages":[{"role":"user","content":"hello"}],"stream":true}'
 ```
@@ -183,7 +183,7 @@ pnpm test        # vitest：计费、加密、MD5、易支付签名、连接模�
 5. 首次访问 `/setup` 初始化管理员（数据库无用户时登录页会自动跳转；配置 `SETUP_TOKEN` 后需填写初始化令牌）
 6. 冒烟：`bash scripts/smoke-prod.sh https://<你的域名>`
 
-`packages/workers/wrangler.jsonc` 里的 `database_id` 必须指向你自己的 D1 库（创建方式：`npx wrangler d1 create pika-ai`），Worker 名称为 `aiagents-work`。`/api/*` 与 `/v1/*` 由 Worker 处理，其余路径回退到前端静态资源。登录页与初始化页的「服务器地址」可改为任意 Pika 云端，选择会写入浏览器 localStorage。
+`packages/workers/wrangler.jsonc` 里的 `database_id` 必须指向你自己的 D1 库（创建方式：`npx wrangler d1 create sahayi`），Worker 名称为 `sahayi`。`/api/*` 与 `/v1/*` 由 Worker 处理，其余路径回退到前端静态资源。登录页与初始化页的「服务器地址」可改为任意 Sahayi 云端，选择会写入浏览器 localStorage。
 
 <details>
 <summary><strong>上线前检查</strong>（点击展开）</summary>
@@ -221,7 +221,7 @@ pnpm tauri android build  # Android（需 Android SDK/NDK）
 pnpm tauri ios build      # iOS（需 Xcode 与签名）
 ```
 
-桌面端没有同源后端，默认接口地址内置为 `https://aiwork.524228.xyz`；构建时用 `VITE_API_URL`（或仓库变量 `VITE_API_URL`）可覆盖，登录页也能临时改成任意 Pika 云端。
+桌面端没有同源后端，默认接口地址内置为 `https://aiwork.524228.xyz`；构建时用 `VITE_API_URL`（或仓库变量 `VITE_API_URL`）可覆盖，登录页也能临时改成任意 Sahayi 云端。
 
 <details>
 <summary><strong>各平台要求与 CI</strong>（点击展开）</summary>
@@ -239,7 +239,7 @@ cd packages/frontend && pnpm tauri android build --apk
 
 产物在 `src-tauri/gen/android/app/build/outputs/apk/universal/release/`。没有 `src-tauri/gen/android/keystore.properties` 时，release 变体回落到 debug 签名，APK 可直接安装；上架应用商店请在该目录创建 `keystore.properties`（已被 gitignore），字段为 `storeFile` / `storePassword` / `keyAlias` / `keyPassword`。
 
-Windows 上 `tauri android build` 需要「开发者模式」才能建立符号链接。未开启时先手动编译各 ABI 再打包：设置对应的 `CARGO_TARGET_<ABI>_LINKER`、`CC_<abi>`、`AR_<abi>`，以及 `WRY_ANDROID_PACKAGE=com.pika.ai`、`WRY_ANDROID_LIBRARY=app_lib`、`TAURI_ANDROID_PROJECT_PATH=<绝对路径>/src-tauri/gen/android`，把 `libapp_lib.so` 复制进 `gen/android/app/src/main/jniLibs/<abi>/`，最后执行 `./gradlew :app:assembleUniversalRelease` 并排除 `rustBuild*Release` 任务。
+Windows 上 `tauri android build` 需要「开发者模式」才能建立符号链接。未开启时先手动编译各 ABI 再打包：设置对应的 `CARGO_TARGET_<ABI>_LINKER`、`CC_<abi>`、`AR_<abi>`，以及 `WRY_ANDROID_PACKAGE=com.sahayi.app`、`WRY_ANDROID_LIBRARY=app_lib`、`TAURI_ANDROID_PROJECT_PATH=<绝对路径>/src-tauri/gen/android`，把 `libapp_lib.so` 复制进 `gen/android/app/src/main/jniLibs/<abi>/`，最后执行 `./gradlew :app:assembleUniversalRelease` 并排除 `rustBuild*Release` 任务。
 
 **GitHub Actions**：
 
@@ -248,7 +248,7 @@ Windows 上 `tauri android build` 需要「开发者模式」才能建立符号�
 - `.github/workflows/android.yml` / `ios.yml`：手动触发。Android 工作流自行下载 SDK 34、build-tools 34.0.0 与 NDK 27 并产出 APK（`ANDROID_HOME` 与 `ANDROID_SDK_ROOT` 必须指向同一目录）。iOS 工作流跑在 `macos-15-intel`、选用 26 之前的 Xcode，用 `--target x86_64` 产出未签名模拟器 `.app`：Tauri CLI 2.5 的 `xcode-script` 在 Intel 主机上只编译 `x86_64-apple-ios` 静态库，而 xcodegen 生成的工程默认 `ARCHS = (arm64, x86_64)`，arm64 那半边必然 `ld: library 'app' not found`；工作流因此在 `ios init` 之后把 `ARCHS` 收敛为 `(x86_64)` 再构建
 - `.github/workflows/deploy.yml`：手动触发，校验 D1 绑定、构建前端、执行远端迁移、部署 Worker 并跑 `scripts/smoke-prod.sh`（需配置 `CLOUDFLARE_API_TOKEN`、`CLOUDFLARE_ACCOUNT_ID`，可选 `PROD_URL`）
 
-本地构建产物统一归档到仓库根目录 `dist/`（已被 gitignore）：`pika-ai-windows-<ver>-setup.exe`、`pika-ai-windows-<ver>.msi`、`pika-ai-windows-<ver>-portable.exe`、`pika-ai-android-<ver>.apk`、`pika-ai-macos-<ver>-arm64.dmg`、`pika-ai-macos-<ver>-x64.dmg`、`pika-ai-ios-<ver>-simulator.zip`。
+本地构建产物统一归档到仓库根目录 `dist/`（已被 gitignore）：`sahayi-windows-<ver>-setup.exe`、`sahayi-windows-<ver>.msi`、`sahayi-windows-<ver>-portable.exe`、`sahayi-android-<ver>.apk`、`sahayi-macos-<ver>-arm64.dmg`、`sahayi-macos-<ver>-x64.dmg`、`sahayi-ios-<ver>-simulator.zip`。
 
 </details>
 
@@ -256,20 +256,26 @@ Windows 上 `tauri android build` 需要「开发者模式」才能建立符号�
 
 ```text
 packages/
-├─ workers/          Hono Worker：/api/*、/v1/*、Cron 与数据库迁移
-│  ├─ src/routes/    认证、对话、Agent、媒体、支付、网关、管理后台
-│  ├─ src/services/  计费、上游、工具循环、MCP、媒体任务
-│  └─ migrations/    D1 / PostgreSQL 迁移
-├─ frontend/
-│  ├─ app/routes/    对话、连接、媒体、技能、工作台、管理后台
-│  └─ src-tauri/     Tauri 外壳、图标与移动端工程
-assets/branding/     品牌图标（SVG / PNG）
-docs/                截图
-scripts/             冒烟测试与客户端启动脚本
-.github/workflows/   CI、发布与部署
+├─ workers/            Hono Worker：/api/*、/v1/*、Durable Object 中继、Cron 与数据库迁移
+│  ├─ src/routes/      认证、对话、Agent、媒体、支付、网关、远程设备、管理后台
+│  ├─ src/services/    计费、上游、工具循环、MCP、媒体任务、Agent 编排、远程中继
+│  └─ migrations/      D1 / PostgreSQL 迁移
+├─ frontend/           React 19 控制台与 Tauri 2 客户端
+│  ├─ app/routes/      对话、设备工作台、Agent、媒体、技能、工作台、管理后台
+│  ├─ app/components/  远程文件/对话/工作区配置、聊天与通用 UI 组件
+│  └─ src-tauri/       Tauri 外壳、图标与移动端工程
+├─ golang/             Go 节点、自托管中心与中继
+│  ├─ cmd/sahayi-node/   设备节点：Herdr/Ovis 终端接入、工作区配置、运行时对话
+│  ├─ cmd/sahayi-server/ 自托管中心：认证、计费、网关、设备配置
+│  ├─ cmd/sahayi-relay/  独立 WebSocket 中继
+│  └─ internal/relay/  中继核心逻辑
+├─ protocol/           远程工作台 OpenAPI 与事件协议
+└─ nodejs/             Node.js 后端预留目录（暂无实现）
+assets/branding/       品牌图标（SVG / PNG）
+docs/                  截图
+scripts/               冒烟、性能测试与客户端启动脚本
+.github/workflows/     CI（含真实 Herdr/Ovis 校验）、发布与部署
 ```
-
-`packages/golang` 与 `packages/nodejs` 是预留目录，暂无实现。
 
 ## 主要 API
 
@@ -278,14 +284,15 @@ scripts/             冒烟测试与客户端启动脚本
 | `/api/auth` | 注册、邮箱验证码、密码/验证码登录、刷新、扫码登录 |
 | `/api/user` | 资料、余额、用量、订阅、兑换、模型、API Key |
 | `/api/chat` | 会话 CRUD 与 SSE 流式对话（含 MCP 工具循环） |
-| `/api/agents` | Agent 团队 CRUD、运行、运行记录 |
+| `/api/agents` | Agent 团队 CRUD、计划预览、同步/异步运行、取消、运行记录 |
+| `/api/remote/v1` | 设备配对、远程工作台与中继连接票据 |
 | `/api/payments` | 套餐、下单、订单、易支付/NowPayments 回调、管理员确认 |
 | `/api/media` | 生图、视频任务、媒体库 |
 | `/api/skills` | Skills / Rules / MCP / SkillHub |
 | `/api/workspaces` | 工作空间与文件 |
 | `/api/notes` `/api/tasks` `/api/memories` `/api/automations` | 工作台 |
 | `/api/admin` | 管理后台 |
-| `/v1` | OpenAI 兼容网关（`sk-pika-` Key 鉴权） |
+| `/v1` | OpenAI 兼容网关（`sk-sahayi-` Key 鉴权） |
 
 ## 注意事项
 
@@ -313,7 +320,7 @@ scripts/             冒烟测试与客户端启动脚本
 - 上游渠道 Key 使用 AES-GCM 加密存储；用户 API Key 只存哈希与前缀。
 - 支付回调校验签名与金额，订单发放幂等。
 - 云端工作空间只做文件存储与浏览；桌面端本地工作区把文件与命令限制在应用数据目录内：普通执行只接受 PATH 程序名，Shell 模式需用户显式输入，两者工作目录均被约束，git worktree 创建在 `.worktrees/` 下。
-- 免登录模式的 Base URL 与 Key 保存在本地，不上传云端；Pika 云端模式的请求统一经 `/v1` 网关计量。
+- 免登录模式的 Base URL 与 Key 保存在本地，不上传云端；Sahayi 云端模式的请求统一经 `/v1` 网关计量。
 
 ## 相关项目
 

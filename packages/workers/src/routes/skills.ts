@@ -249,7 +249,7 @@ skillsRoutes.post("/mcp/:id/tools", async (c) => {
 		await call(1, "initialize", {
 			protocolVersion: "2024-11-05",
 			capabilities: {},
-			clientInfo: { name: "pika-ai", version: "0.1.0" },
+			clientInfo: { name: "sahayi", version: "0.1.0" },
 		}).catch(() => undefined);
 		const result = await call(2, "tools/list", {});
 		if (result.error) throw new Error(result.error.message ?? "MCP 错误");

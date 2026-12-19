@@ -59,7 +59,7 @@ import { useConversationsStore } from "~/stores/conversations";
 import { useAuthStore } from "~/stores/auth";
 import { useT } from "~/lib/i18n";
 
-const CONVERSATIONS_OPEN_KEY = "pika-sidebar-conversations-open";
+const CONVERSATIONS_OPEN_KEY = "sahayi-sidebar-conversations-open";
 
 export async function clientLoader({ params }: ClientLoaderFunctionArgs) {
 	try {
@@ -223,7 +223,7 @@ export default function Layout() {
 					>
 						<MobileDrawer />
 						<Text fontSize="sm" fontWeight="semibold">
-							Pika AI
+							Sahayi
 						</Text>
 					</HStack>
 				)}
@@ -463,7 +463,7 @@ export function MobileDrawer() {
 							px={1}
 						>
 							<Link to="/" viewTransition onClick={close}>
-								<Text fontWeight="semibold">Pika AI</Text>
+								<Text fontWeight="semibold">Sahayi</Text>
 							</Link>
 						</Button>
 						<Spacer />

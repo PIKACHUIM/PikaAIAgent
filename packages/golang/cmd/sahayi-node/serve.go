@@ -72,7 +72,7 @@ func serve(args []string) error {
 	if err != nil {
 		return err
 	}
-	data, err := os.ReadFile(filepath.Join(root, "pika-node", "registration.json"))
+	data, err := os.ReadFile(filepath.Join(root, "sahayi-node", "registration.json"))
 	if err != nil {
 		return fmt.Errorf("读取设备配对信息: %w", err)
 	}
@@ -106,7 +106,7 @@ func serve(args []string) error {
 	if err != nil {
 		return err
 	}
-	if err := chats.openStore(filepath.Join(root, "pika-node", "sessions"), cfg); err != nil {
+	if err := chats.openStore(filepath.Join(root, "sahayi-node", "sessions"), cfg); err != nil {
 		return fmt.Errorf("打开节点会话: %w", err)
 	}
 	defer chats.closeStore()
@@ -178,7 +178,7 @@ func runSocket(ctx context.Context, cfg nodeConfig) error {
 	}
 	handshake, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	socket, _, err := websocket.Dial(handshake, ticket.SocketURL, &websocket.DialOptions{HTTPClient: client, Subprotocols: []string{"pika-remote-v1"}})
+	socket, _, err := websocket.Dial(handshake, ticket.SocketURL, &websocket.DialOptions{HTTPClient: client, Subprotocols: []string{"sahayi-remote-v1"}})
 	if err != nil {
 		return err
 	}

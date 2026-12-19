@@ -26,7 +26,7 @@ import { toaster } from "~/components/ui/toaster";
 const MODES: Array<{ key: ConnectionMode; label: string; desc: string }> = [
 	{ key: "local", label: "免登录直连", desc: "填写任意 OpenAI 兼容接口地址与 API Key" },
 	{ key: "sub2api", label: "登录 sub2api", desc: "登录后选择密钥，自动拉取可用模型" },
-	{ key: "pika", label: "登录 Pika 云端", desc: "使用云端账号、额度与管理员配置" },
+	{ key: "sahayi", label: "登录 Sahayi 云端", desc: "使用云端账号、额度与管理员配置" },
 ];
 
 export default function Connect() {
@@ -73,16 +73,16 @@ export default function Connect() {
 				};
 			}
 
-			if (mode === "pika") {
-				if (!baseUrl) throw new Error("请填写 Pika 云端地址");
+			if (mode === "sahayi") {
+				if (!baseUrl) throw new Error("请填写 Sahayi 云端地址");
 				setApiBase(baseUrl);
 			}
 
 			upsert(profile);
 			setActive(profile.id);
-			if (mode !== "pika") await refreshProviderModels(profile);
+			if (mode !== "sahayi") await refreshProviderModels(profile);
 			toaster.success({ title: "连接已保存" });
-			if (mode === "pika" && !authUser) navigate("/signin");
+			if (mode === "sahayi" && !authUser) navigate("/signin");
 		} catch (err) {
 			toaster.error({
 				title: "连接失败",
@@ -118,7 +118,7 @@ export default function Connect() {
 
 	async function activate(profile: ConnectionProfile) {
 		setActive(profile.id);
-		if (profile.mode === "pika") {
+		if (profile.mode === "sahayi") {
 			setApiBase(profile.baseUrl);
 		} else {
 			try {
@@ -165,7 +165,7 @@ export default function Connect() {
 					/>
 					<Input
 						size="sm"
-						placeholder="服务地址，例如 https://api.openai.com 或 https://pika.example.com"
+						placeholder="服务地址，例如 https://api.openai.com 或 https://sahayi.example.com"
 						value={baseUrl}
 						onChange={(e) => setBaseUrl(e.target.value)}
 					/>
@@ -207,7 +207,7 @@ export default function Connect() {
 				</Heading>
 				{profiles.length === 0 && (
 					<Text fontSize="sm" color="fg.muted">
-						暂无连接，当前使用 Pika 云端（需登录）。
+						暂无连接，当前使用 Sahayi 云端（需登录）。
 					</Text>
 				)}
 				<VStack align="stretch" gap={3}>
@@ -223,7 +223,7 @@ export default function Connect() {
 										)}
 									</HStack>
 									<Text fontSize="xs" color="fg.muted">
-										{p.baseUrl || "（Pika 同源）"}
+										{p.baseUrl || "（Sahayi 同源）"}
 									</Text>
 								</VStack>
 								<HStack>
@@ -276,7 +276,7 @@ export default function Connect() {
 									</Button>
 								</HStack>
 							)}
-							{p.mode === "pika" && (
+							{p.mode === "sahayi" && (
 								<HStack mt={2}>
 									<Button size="xs" variant="outline" onClick={() => navigate("/signin")}>
 										登录 / 切换账号

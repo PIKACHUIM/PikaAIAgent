@@ -15,7 +15,7 @@ import (
 	"github.com/coder/websocket"
 )
 
-const protocol = "pika-remote-v1"
+const protocol = "sahayi-remote-v1"
 const ticketTTL = 30 * time.Second
 
 var deviceID = regexp.MustCompile(`^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$`)

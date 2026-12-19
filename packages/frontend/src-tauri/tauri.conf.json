@@ -1,8 +1,8 @@
 {
 	"$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
-	"productName": "Pika AI",
+	"productName": "Sahayi",
 	"version": "0.1.0",
-	"identifier": "com.pika.ai",
+	"identifier": "com.sahayi.app",
 	"build": {
 		"frontendDist": "../build/client",
 		"devUrl": "http://localhost:5173",
@@ -12,7 +12,7 @@
 	"app": {
 		"windows": [
 			{
-				"title": "Pika AI",
+				"title": "Sahayi",
 				"width": 1000,
 				"height": 800,
 				"resizable": true,

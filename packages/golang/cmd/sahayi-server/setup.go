@@ -22,7 +22,7 @@ func (c *center) setupStatus(w http.ResponseWriter, r *http.Request) {
 		databaseFailure(w, err)
 		return
 	}
-	respond(w, 200, map[string]any{"initialized": initialized, "app_name": "Pika AI", "setup_token_required": true})
+	respond(w, 200, map[string]any{"initialized": initialized, "app_name": "Sahayi", "setup_token_required": true})
 }
 
 func (c *center) setup(w http.ResponseWriter, r *http.Request) {
@@ -90,7 +90,7 @@ func (c *center) health(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		status, db = 503, "error"
 	}
-	respond(w, status, map[string]any{"ok": err == nil, "app": "Pika AI", "storage": "postgres", "db": db, "time": time.Now().UTC().Format(dateFormat)})
+	respond(w, status, map[string]any{"ok": err == nil, "app": "Sahayi", "storage": "postgres", "db": db, "time": time.Now().UTC().Format(dateFormat)})
 }
 
 func (c *center) serveAssets(w http.ResponseWriter, r *http.Request) {

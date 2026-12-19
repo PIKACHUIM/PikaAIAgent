@@ -8,15 +8,15 @@ import (
 	"strings"
 	"testing"
 
-	"pikaai/remote/internal/relay"
+	"sahayiai/remote/internal/relay"
 )
 
-// Set PIKA_TEST_BUSINESS_PORT to a running scripts/selfhost.mjs process.
+// Set SAHAYI_TEST_BUSINESS_PORT to a running scripts/selfhost.mjs process.
 // This contract exercises the public Go handler and the real Hono adapter without a DB.
 func TestLocalBusinessContract(t *testing.T) {
-	port := os.Getenv("PIKA_TEST_BUSINESS_PORT")
+	port := os.Getenv("SAHAYI_TEST_BUSINESS_PORT")
 	if port == "" {
-		t.Skip("set PIKA_TEST_BUSINESS_PORT to run the live Hono contract")
+		t.Skip("set SAHAYI_TEST_BUSINESS_PORT to run the live Hono contract")
 	}
 	proxy, err := newBusinessProxy(port)
 	if err != nil {

@@ -2,7 +2,7 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { Sub2ApiKey } from "~/lib/provider";
 
-export type ConnectionMode = "pika" | "local" | "sub2api";
+export type ConnectionMode = "sahayi" | "local" | "sub2api";
 
 export interface Sub2ApiState {
 	accessToken: string;

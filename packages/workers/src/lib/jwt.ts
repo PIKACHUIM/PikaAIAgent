@@ -11,7 +11,7 @@ export interface AccessTokenPayload {
 	typ: "access";
 }
 
-const ISSUER = "pika-ai";
+const ISSUER = "sahayi";
 const encoder = new TextEncoder();
 
 function key(env: AppEnv): Uint8Array {

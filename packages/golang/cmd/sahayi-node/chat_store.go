@@ -46,7 +46,7 @@ func (m *chatManager) openStore(dir string, cfg nodeConfig) error {
 		return errors.New("会话存储需要私有目录")
 	}
 	binding := stableID(cfg.Server + "/" + cfg.DeviceID)
-	key := sha256.Sum256([]byte("pika-chat-store-v1\x00" + cfg.Token))
+	key := sha256.Sum256([]byte("sahayi-chat-store-v1\x00" + cfg.Token))
 	block, err := aes.NewCipher(key[:])
 	if err != nil {
 		return err
@@ -161,7 +161,7 @@ func (m *chatManager) save() error {
 }
 func replaceChatSnapshot(path string, data []byte) error {
 	dir := filepath.Dir(path)
-	f, err := os.CreateTemp(dir, ".pika-chat-*")
+	f, err := os.CreateTemp(dir, ".sahayi-chat-*")
 	if err != nil {
 		return err
 	}

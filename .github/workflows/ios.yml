@@ -74,6 +74,6 @@ jobs:
           ls -la ios-out
       - uses: actions/upload-artifact@v4
         with:
-          name: pika-ai-ios
+          name: sahayi-ios
           path: packages/frontend/ios-out/**
           if-no-files-found: error

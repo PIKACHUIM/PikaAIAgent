@@ -59,7 +59,7 @@ it("isolates workspace versions, restores immutable snapshots and omits MCP cred
 	 INSERT INTO skills(id,owner_id,name,content,created_at,updated_at) VALUES ('s','owner','S','original','',''), ('private','other','Other','hidden','','');
 	 INSERT INTO rules(id,name,content,created_at,updated_at) VALUES ('r','R','shared rule','','');
 	 INSERT INTO mcp_servers(id,name,url,headers,created_at,updated_at) VALUES ('m','M','https://secret.invalid','hidden-token','','');`);
-	const token = `pika-node-${"b".repeat(64)}`;
+	const token = `sahayi-node-${"b".repeat(64)}`;
 	const { sha256Hex } = await import("../lib/crypto");
 	db.prepare("INSERT INTO remote_devices(id,user_id,name,platform,pairing_hash,token_hash,created_at) VALUES ('cfg','owner','cfg','linux','cfg',?,'')").run(await sha256Hex(token));
 	const path = '/devices/cfg/workspaces/ws/config';
@@ -114,7 +114,7 @@ it("registers once, lists only owned devices and hides revoked devices", async (
 		node_token: string;
 		device: { id: string; name: string; presence: string };
 	};
-	expect(registration.node_token).toMatch(/^pika-node-[a-f0-9]{64}$/);
+	expect(registration.node_token).toMatch(/^sahayi-node-[a-f0-9]{64}$/);
 	expect(registration.device).toMatchObject({
 		name: "Test node",
 		presence: "unknown",

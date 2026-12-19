@@ -36,7 +36,7 @@ describe("createZpayPayUrl", () => {
 					orderId: "order_1",
 					amountMicros: 9_900_000,
 					name: "入门版",
-					notifyUrl: "https://pika.test/api/payments/webhook/zpay",
+					notifyUrl: "https://sahayi.test/api/payments/webhook/zpay",
 				},
 			),
 		);

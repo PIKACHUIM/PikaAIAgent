@@ -1,6 +1,6 @@
 {
   "openapi": "3.1.0",
-  "info": { "title": "Pika Remote Workspaces", "version": "1.0.0" },
+  "info": { "title": "Sahayi Remote Workspaces", "version": "1.0.0" },
   "servers": [{ "url": "/api/remote/v1" }],
   "security": [{ "account": [] }],
   "paths": {

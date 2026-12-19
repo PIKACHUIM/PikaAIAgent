@@ -8,24 +8,24 @@ import (
 	"strings"
 	"testing"
 
-	"pikaai/remote/internal/relay"
+	"sahayiai/remote/internal/relay"
 )
 
 func TestCenterPublicRoutes(t *testing.T) {
 	assets := t.TempDir()
-	if err := os.WriteFile(filepath.Join(assets, "index.html"), []byte("<main>Pika</main>"), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(assets, "index.html"), []byte("<main>Sahayi</main>"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	business := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusAccepted)
 		_, _ = w.Write([]byte("business " + r.Method + " " + r.URL.RequestURI()))
 	})
-	server := (&center{business: business, relay: relay.NewCenter(), origin: "https://pika.example.invalid", assets: assets}).routes()
+	server := (&center{business: business, relay: relay.NewCenter(), origin: "https://sahayi.example.invalid", assets: assets}).routes()
 	tests := []struct {
 		method, path, contains string
 		status                 int
 	}{
-		{"GET", "/devices", "<main>Pika</main>", 200},
+		{"GET", "/devices", "<main>Sahayi</main>", 200},
 		{"GET", "/api/missing", "business GET /api/missing", 202},
 		{"PATCH", "/api/admin/channels/1?q=test", "business PATCH /api/admin/channels/1?q=test", 202},
 		{"POST", "/v1/chat/completions", "business POST /v1/chat/completions", 202},
@@ -58,11 +58,11 @@ func TestGatewayUsageRequiresCompleteUpstreamResponse(t *testing.T) {
 }
 
 func TestCenterTicketUsesPublicOrigin(t *testing.T) {
-	c := &center{relay: relay.NewCenter(), origin: "https://pika.example.invalid"}
+	c := &center{relay: relay.NewCenter(), origin: "https://sahayi.example.invalid"}
 	response := httptest.NewRecorder()
 	const id = "5bb1d9d2-bc0e-4b47-9830-b942c3ca859f"
 	c.writeTicket(response, id, "client")
-	if response.Code != http.StatusCreated || !strings.Contains(response.Body.String(), `"socket_url":"wss://pika.example.invalid/api/remote/v1/socket/`+id+`"`) {
+	if response.Code != http.StatusCreated || !strings.Contains(response.Body.String(), `"socket_url":"wss://sahayi.example.invalid/api/remote/v1/socket/`+id+`"`) {
 		t.Fatalf("unexpected ticket response status %d", response.Code)
 	}
 }

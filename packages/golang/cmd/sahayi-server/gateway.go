@@ -399,7 +399,7 @@ func (c *center) gatewayIdentity(next func(http.ResponseWriter, *http.Request, s
 		if token == "" {
 			token = r.Header.Get("X-API-Key")
 		}
-		if !strings.HasPrefix(token, "sk-pika-") {
+		if !strings.HasPrefix(token, "sk-sahayi-") {
 			c.account(func(w http.ResponseWriter, r *http.Request, user string) { next(w, r, user, nil) })(w, r)
 			return
 		}

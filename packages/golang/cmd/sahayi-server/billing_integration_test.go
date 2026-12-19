@@ -13,9 +13,9 @@ import (
 )
 
 func TestPostgresConcurrentSettlement(t *testing.T) {
-	dsn := os.Getenv("PIKA_TEST_DATABASE_URL")
+	dsn := os.Getenv("SAHAYI_TEST_DATABASE_URL")
 	if dsn == "" {
-		t.Skip("PIKA_TEST_DATABASE_URL is required")
+		t.Skip("SAHAYI_TEST_DATABASE_URL is required")
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	defer cancel()
@@ -25,7 +25,7 @@ func TestPostgresConcurrentSettlement(t *testing.T) {
 	}
 	admin := stdlib.OpenDB(*base)
 	defer admin.Close()
-	schema := "pika_test_" + randomHex(8)
+	schema := "sahayi_test_" + randomHex(8)
 	if _, err := admin.ExecContext(ctx, "CREATE SCHEMA "+schema); err != nil {
 		t.Fatal(err)
 	}

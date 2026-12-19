@@ -6,14 +6,14 @@ const env = {
 	...process.env,
 	STORAGE_DRIVER: "postgres",
 	STORAGE_BACKEND: "s3",
-	PAYMENT_PUBLIC_URL: process.env.PAYMENT_PUBLIC_URL || process.env.PIKA_PUBLIC_URL,
+	PAYMENT_PUBLIC_URL: process.env.PAYMENT_PUBLIC_URL || process.env.SAHAYI_PUBLIC_URL,
 };
-for (const name of ["DATABASE_URL", "JWT_SECRET", "SETUP_TOKEN", "PIKA_PUBLIC_URL"]) {
+for (const name of ["DATABASE_URL", "JWT_SECRET", "SETUP_TOKEN", "SAHAYI_PUBLIC_URL"]) {
 	if (!env[name]) throw new Error(`Missing ${name}`);
 }
 if (env.JWT_SECRET.length < 32) throw new Error("JWT_SECRET requires at least 32 characters");
-const port = Number(env.PIKA_BUSINESS_PORT || 8788);
-if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("Invalid PIKA_BUSINESS_PORT");
+const port = Number(env.SAHAYI_BUSINESS_PORT || 8788);
+if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("Invalid SAHAYI_BUSINESS_PORT");
 const server = Bun.serve({
 	hostname: "127.0.0.1",
 	port,
@@ -29,7 +29,7 @@ const server = Bun.serve({
 		return app.fetch(req, env);
 	},
 });
-console.info(`Pika business API listening on ${server.url}`);
+console.info(`Sahayi business API listening on ${server.url}`);
 
 // Match the Worker schedule at 00:00, 06:00, 12:00 and 18:00 UTC.
 const interval = 6 * 3600 * 1000;

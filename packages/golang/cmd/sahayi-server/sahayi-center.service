@@ -1,0 +1,16 @@
+[Unit]
+Description=Sahayi Go center
+Wants=sahayi-business.service
+After=network-online.target sahayi-business.service
+
+[Service]
+User=sahayi
+EnvironmentFile=/etc/sahayi/center.env
+ExecStart=/usr/local/bin/sahayi-server
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

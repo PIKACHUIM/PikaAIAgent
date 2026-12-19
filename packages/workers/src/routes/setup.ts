@@ -27,7 +27,7 @@ setupRoutes.get("/status", async (c) => {
 	const total = await repo(c.env).users.count();
 	return c.json({
 		initialized: total > 0,
-		app_name: c.env.APP_NAME ?? "Pika AI",
+		app_name: c.env.APP_NAME ?? "Sahayi",
 		setup_token_required: Boolean(c.env.SETUP_TOKEN),
 	});
 });

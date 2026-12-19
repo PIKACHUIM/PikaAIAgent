@@ -17,8 +17,17 @@ const kind = z.enum(["skill", "rule", "expert", "mcp"]);
 const ref = z.object({ kind, id: z.string().min(1).max(128) }).strict();
 const draft = z.object({ resources: z.array(ref).max(32) }).strict();
 const roles = z
-	.array(z.object({ name: z.string(), prompt: z.string() }))
-	.max(6);
+	.array(
+		z.object({
+			name: z.string().trim().min(1).max(80),
+			prompt: z.string().trim().max(4000),
+		}),
+	)
+	.max(6)
+	.refine(
+		(items) => new Set(items.map((item) => item.name)).size === items.length,
+		"角色名称不能重复",
+	);
 type Ref = z.infer<typeof ref>;
 type Version = {
 	device_id: string;
@@ -88,7 +97,7 @@ const scope = "/devices/:deviceId/workspaces/:workspaceId/config";
 configRoutes.get(`${scope}/current`, async (c) => {
 	const token = c.req
 		.header("authorization")
-		?.match(/^Bearer (pika-node-[a-f0-9]{64})$/)?.[1];
+		?.match(/^Bearer (sahayi-node-[a-f0-9]{64})$/)?.[1];
 	if (!token) throw unauthorized();
 	const row = await database(c.env)
 		.selectFrom("remote_devices as d")

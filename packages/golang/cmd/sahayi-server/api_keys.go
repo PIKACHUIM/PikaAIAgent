@@ -63,7 +63,7 @@ func (c *center) createAPIKey(w http.ResponseWriter, r *http.Request, user strin
 		value := now.AddDate(0, 0, input.Days).Format(dateFormat)
 		expiry = &value
 	}
-	key := "sk-pika-" + randomHex(24)
+	key := "sk-sahayi-" + randomHex(24)
 	id, prefix, created := "key_"+randomHex(12), key[:16], now.Format(dateFormat)
 	_, err := c.db.ExecContext(r.Context(), `INSERT INTO api_keys(id,user_id,key_prefix,key_hash,name,quota_micros,expires_at,created_at,updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$8)`, id, user, prefix, digest(key), name, input.Quota, expiry, created)
 	if err != nil {

@@ -85,7 +85,7 @@ export default function Setup() {
 		onSuccess: () => {
 			queryClient.setQueryData(["setup-status"], {
 				initialized: true,
-				app_name: status?.app_name ?? "Pika AI",
+				app_name: status?.app_name ?? "Sahayi",
 				setup_token_required: false,
 			});
 			toaster.success({ title: "初始化完成", description: "已创建管理员并登录" });
@@ -96,7 +96,7 @@ export default function Setup() {
 			if (error.status === 409) {
 				queryClient.setQueryData(["setup-status"], {
 					initialized: true,
-					app_name: status?.app_name ?? "Pika AI",
+					app_name: status?.app_name ?? "Sahayi",
 					setup_token_required: false,
 				});
 				toaster.error({ title: "系统已初始化", description: "请直接登录" });
@@ -117,7 +117,7 @@ export default function Setup() {
 	return (
 		<VStack p={4} h="dvh" justify="center" align="center" gap={2}>
 			<Heading size="2xl" mb={1}>
-				初始化 Pika AI
+				初始化 Sahayi
 			</Heading>
 			<Text color="fg.muted" mb={6} textAlign="center" maxW="md">
 				这是首次部署，创建的管理员账号拥有全部后台权限。

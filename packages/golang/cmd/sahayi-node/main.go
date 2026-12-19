@@ -35,7 +35,7 @@ func run(args []string) error {
 		return serve(args[1:])
 	}
 	if len(args) == 0 || args[0] != "pair" {
-		return errors.New("用法: pika-node pair --server https://pika.example.com [--name 设备名]")
+		return errors.New("用法: sahayi-node pair --server https://sahayi.example.com [--name 设备名]")
 	}
 	flags := flag.NewFlagSet("pair", flag.ContinueOnError)
 	server := flags.String("server", "", "管理服务 HTTPS 地址")
@@ -59,7 +59,7 @@ func run(args []string) error {
 	if err != nil {
 		return err
 	}
-	dir := filepath.Join(configDir, "pika-node")
+	dir := filepath.Join(configDir, "sahayi-node")
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return err
 	}

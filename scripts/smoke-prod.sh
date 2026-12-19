@@ -3,7 +3,7 @@
 # 用法：bash scripts/smoke-prod.sh [https://your-worker.example.com]
 set -euo pipefail
 
-BASE="${1:-${PROD_URL:-https://aiagents-work.52pika.workers.dev}}"
+BASE="${1:-${PROD_URL:-https://sahayi.52pika.workers.dev}}"
 BASE="${BASE%/}"
 
 pass=0
@@ -59,19 +59,19 @@ fi
 
 check "unauthenticated gateway rejects" 401 "$BASE/v1/models"
 check "spa root" 200 "$BASE/"
-if printf '%s' "$body" | grep -qi "Pika AI"; then
+if printf '%s' "$body" | grep -qi "Sahayi"; then
 	echo "PASS spa shell"
 	pass=$((pass + 1))
 else
-	echo "FAIL spa shell does not mention Pika AI"
+	echo "FAIL spa shell does not mention Sahayi"
 	fail=$((fail + 1))
 fi
 
 check "spa deep link" 200 "$BASE/workbench"
 check "admin guard" 401 "$BASE/api/admin/stats"
 check_post "signup code rejects bad email" 400 "$BASE/api/auth/send-code" '{"email":"not-an-email"}'
-check_post "signup rejects short password" 400 "$BASE/api/auth/signup" '{"email":"smoke@pika.test","username":"smoke","password":"123"}'
-check_post "signin rejects unknown user" 401 "$BASE/api/auth/signin" '{"email":"smoke@pika.test","password":"PikaSmoke12345"}'
+check_post "signup rejects short password" 400 "$BASE/api/auth/signup" '{"email":"smoke@sahayi.test","username":"smoke","password":"123"}'
+check_post "signin rejects unknown user" 401 "$BASE/api/auth/signin" '{"email":"smoke@sahayi.test","password":"SahayiSmoke12345"}'
 
 echo "passed=$pass failed=$fail"
 [ "$fail" -eq 0 ]

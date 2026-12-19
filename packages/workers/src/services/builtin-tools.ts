@@ -90,7 +90,7 @@ export async function fetchPage(url: string): Promise<string> {
 	const res = await fetch(target.toString(), {
 		headers: {
 			"user-agent":
-				"Mozilla/5.0 (compatible; PikaAI/0.1; +https://github.com/PIKACHUIM/PikaAIAgent)",
+				"Mozilla/5.0 (compatible; Sahayi/0.1; +https://github.com/PIKACHUIM/Sahayi)",
 		},
 	});
 	if (!res.ok) return `抓取失败：${res.status}`;

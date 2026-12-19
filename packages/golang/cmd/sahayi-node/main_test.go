@@ -13,11 +13,11 @@ import (
 
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
-	"pikaai/remote/internal/relay"
+	"sahayiai/remote/internal/relay"
 )
 
 func TestPresetTask(t *testing.T) {
-	if len(os.Args) > 1 && os.Args[len(os.Args)-1] == "pika-task-fixture" {
+	if len(os.Args) > 1 && os.Args[len(os.Args)-1] == "sahayi-task-fixture" {
 		os.Stdout.WriteString("preset output")
 		os.Exit(0)
 	}
@@ -29,7 +29,7 @@ func TestPresetTask(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg := nodeConfig{DeviceID: "fixture", Workspaces: []string{root}, Task: []string{exe, "-test.run=^TestPresetTask$", "--", "pika-task-fixture"}}
+	cfg := nodeConfig{DeviceID: "fixture", Workspaces: []string{root}, Task: []string{exe, "-test.run=^TestPresetTask$", "--", "sahayi-task-fixture"}}
 	request := fileRequest{WorkspaceID: stableID(cfg.DeviceID + "/" + root)}
 	result := workspaceTask(t.Context(), cfg, request)
 	if result["exit_code"] != 0 || result["text"] != "preset output" {
@@ -73,14 +73,14 @@ func TestNodeServesWorkspaceThroughRelay(t *testing.T) {
 	defer cancel()
 	finished := make(chan error, 1)
 	go func() {
-		finished <- runSocket(ctx, nodeConfig{Server: server.URL, DeviceID: device, Token: "test-node", Workspaces: []string{root}, Task: []string{exe, "-test.run=^TestPresetTask$", "--", "pika-task-fixture"}})
+		finished <- runSocket(ctx, nodeConfig{Server: server.URL, DeviceID: device, Token: "test-node", Workspaces: []string{root}, Task: []string{exe, "-test.run=^TestPresetTask$", "--", "sahayi-task-fixture"}})
 	}()
 	defer func() { cancel(); <-finished }()
 	ticket, status := bridge.Issue(device, "client")
 	if status != http.StatusCreated {
 		t.Fatalf("ticket status %d", status)
 	}
-	socket, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(server.URL, "http")+"/api/remote/v1/socket/"+device, &websocket.DialOptions{Subprotocols: []string{"pika-remote-v1"}})
+	socket, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(server.URL, "http")+"/api/remote/v1/socket/"+device, &websocket.DialOptions{Subprotocols: []string{"sahayi-remote-v1"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -136,7 +136,7 @@ func TestSaveRegistration(t *testing.T) {
 	var result registration
 	result.Device.ID = "test-device"
 	result.NodeToken = "test-node-credential"
-	const server = "https://pika.example.com"
+	const server = "https://sahayi.example.com"
 	if err := saveRegistration(dir, server, result); err != nil {
 		t.Fatal(err)
 	}

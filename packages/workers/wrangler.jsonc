@@ -1,6 +1,6 @@
 {
 	"$schema": "node_modules/wrangler/config-schema.json",
-	"name": "aiagents-work",
+	"name": "sahayi",
 	"main": "src/index.ts",
 	"compatibility_date": "2025-06-01",
 	"compatibility_flags": ["nodejs_compat"],
@@ -21,7 +21,7 @@
 		"run_worker_first": ["/api/*", "/v1/*"]
 	},
 	"vars": {
-		"APP_NAME": "Pika AI",
+		"APP_NAME": "Sahayi",
 		// 发件人地址（Cloudflare Email Sending / Plunk 共用）
 		"MAIL_FROM": "noreply@52pika.com",
 		// d1 | postgres
@@ -29,11 +29,11 @@
 		// 允许跨域访问的来源，逗号分隔；Tauri 客户端来源已内置
 		"CORS_ORIGINS": ""
 	},
-	// 使用 D1 时：wrangler d1 create pika-ai，然后把 database_id 填到这里
+	// 使用 D1 时：wrangler d1 create sahayi，然后把 database_id 填到这里
 	"d1_databases": [
 		{
 			"binding": "DB",
-			"database_name": "pika-ai",
+			"database_name": "sahayi",
 			"database_id": "a6f21f96-e1a1-442e-8d01-c60612a4a1aa",
 			"migrations_dir": "migrations"
 		}
@@ -43,7 +43,7 @@
 	// 	{
 	// 		"binding": "HYPERDRIVE",
 	// 		"id": "<your-hyperdrive-id>",
-	// 		"localConnectionString": "postgresql://pika:password@localhost:5432/pika"
+	// 		"localConnectionString": "postgresql://sahayi:password@localhost:5432/sahayi"
 	// 	}
 	// ],
 	"ai": {
@@ -55,8 +55,8 @@
 	"r2_buckets": [
 		{
 			"binding": "BUCKET",
-			"bucket_name": "pika-ai-files",
-			"preview_bucket_name": "pika-ai-files"
+			"bucket_name": "sahayi-files",
+			"preview_bucket_name": "sahayi-files"
 		}
 	],
 	// Cloudflare Email Sending 绑定（生产发信，替代第三方 API Key）

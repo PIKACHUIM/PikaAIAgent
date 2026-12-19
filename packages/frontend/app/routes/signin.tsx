@@ -35,10 +35,10 @@ import { getDisplayApiBase, setApiBase } from "~/lib/api";
 import { toError } from "~/lib/http";
 import { openExternal } from "~/lib/local-agent";
 
-type LoginMode = "pika" | "local" | "sub2api";
+type LoginMode = "sahayi" | "local" | "sub2api";
 
 const MODES: Array<{ key: LoginMode; label: string; icon: typeof LuCloud }> = [
-	{ key: "pika", label: "Pika 云端", icon: LuCloud },
+	{ key: "sahayi", label: "Sahayi 云端", icon: LuCloud },
 	{ key: "local", label: "本地 API", icon: LuServer },
 	{ key: "sub2api", label: "sub2api", icon: LuKeyRound },
 ];
@@ -84,10 +84,10 @@ export default function SignIn() {
 		}
 	})();
 
-	const [mode, setMode] = useState<LoginMode>("pika");
+	const [mode, setMode] = useState<LoginMode>("sahayi");
 	const [busy, setBusy] = useState(false);
 
-	/** 服务器地址：默认取当前站点/编译期地址，可改成任意 Pika 云端 */
+	/** 服务器地址：默认取当前站点/编译期地址，可改成任意 Sahayi 云端 */
 	const [serverUrl, setServerUrl] = useState(() => getDisplayApiBase());
 	const queryClient = useQueryClient();
 
@@ -332,7 +332,7 @@ export default function SignIn() {
 					textShadow="0 2px 6px rgba(0,0,0,0.45)"
 				>
 					<Heading size="2xl" mb={3}>
-						Pika AI
+						Sahayi
 					</Heading>
 					<Text fontSize="xl" fontWeight="medium" mb={2}>
 						可自托管的 AI 工作台
@@ -358,7 +358,7 @@ export default function SignIn() {
 					欢迎回来
 				</Heading>
 				<Text color="gray.600" mb={6}>
-					登录 Pika 云端，或直接使用自己的模型接口。
+					登录 Sahayi 云端，或直接使用自己的模型接口。
 				</Text>
 
 				<HStack w="full" maxW="md" gap={2} mb={4}>
@@ -376,7 +376,7 @@ export default function SignIn() {
 					))}
 				</HStack>
 
-				{mode === "pika" && (
+				{mode === "sahayi" && (
 					<Box w="full" maxW="md" mb={4}>
 						<Field.Root>
 							<Field.Label>服务器地址</Field.Label>
@@ -388,13 +388,13 @@ export default function SignIn() {
 								onBlur={applyServerUrl}
 							/>
 							<Field.HelperText>
-								默认使用当前站点；桌面端默认内置云端。可改为任意 Pika 云端（失焦生效）。
+								默认使用当前站点；桌面端默认内置云端。可改为任意 Sahayi 云端（失焦生效）。
 							</Field.HelperText>
 						</Field.Root>
 					</Box>
 				)}
 
-				{mode === "pika" && (
+				{mode === "sahayi" && (
 					<Tabs.Root
 						defaultValue={defaultTab}
 						variant="enclosed"
@@ -509,7 +509,7 @@ export default function SignIn() {
 								onChange={(e) => setLocalBaseUrl(e.target.value)}
 							/>
 							<Field.HelperText>
-								任意 OpenAI 兼容接口，不需要登录 Pika 云端。
+								任意 OpenAI 兼容接口，不需要登录 Sahayi 云端。
 							</Field.HelperText>
 						</Field.Root>
 						<Field.Root>
@@ -563,7 +563,7 @@ export default function SignIn() {
 							登录 sub2api
 						</Button>
 						<Text fontSize="xs" color="fg.muted" textAlign="center">
-							使用 sub2api 账号中的密钥直连，不经过 Pika 云端。
+							使用 sub2api 账号中的密钥直连，不经过 Sahayi 云端。
 						</Text>
 					</VStack>
 				)}

@@ -4,17 +4,17 @@ import type { User } from "~/types";
 import { useConversationsStore } from "~/stores/conversations";
 import { useMessagesStore } from "~/stores/messages";
 
-export type AuthMode = "pika" | "local" | "sub2api";
+export type AuthMode = "sahayi" | "local" | "sub2api";
 
 interface AuthState {
 	user: User | null;
 	token: string | null;
 	refreshToken: string | null;
-	/** 当前会话模式：Pika 云端账号，或本地 / sub2api 免登录 */
+	/** 当前会话模式：Sahayi 云端账号，或本地 / sub2api 免登录 */
 	mode: AuthMode;
 	guest: boolean;
 	signIn: (token: string, refreshToken: string, user: User) => void;
-	signInGuest: (mode: Exclude<AuthMode, "pika">) => void;
+	signInGuest: (mode: Exclude<AuthMode, "sahayi">) => void;
 	updateToken: (token: string, refreshToken: string) => void;
 	updateUser: (user: User) => void;
 	signOut: () => void;
@@ -31,12 +31,12 @@ export const useAuthStore = create<AuthState>()(
 			user: null,
 			token: null,
 			refreshToken: null,
-			mode: "pika",
+			mode: "sahayi",
 			guest: false,
 			signIn: (token: string, refreshToken: string, user: User) => {
 				// 进入云端账号：清掉本地缓存，避免上一个账号/本地模式的会话闪现
 				resetLocalChat();
-				set({ token, refreshToken, user, mode: "pika", guest: false });
+				set({ token, refreshToken, user, mode: "sahayi", guest: false });
 			},
 			signInGuest: (mode) =>
 				set((state) => {
@@ -59,7 +59,7 @@ export const useAuthStore = create<AuthState>()(
 					token: null,
 					refreshToken: null,
 					user: null,
-					mode: "pika",
+					mode: "sahayi",
 					guest: false,
 				});
 			},

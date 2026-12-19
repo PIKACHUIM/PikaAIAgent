@@ -51,7 +51,7 @@ const MAIN_NAV_ITEMS: Array<{
 	labelKey: I18nKey;
 	icon: IconType;
 	adminOnly?: boolean;
-	/** 需要 Pika 云端账号，免登录模式下隐藏 */
+	/** 需要 Sahayi 云端账号，免登录模式下隐藏 */
 	accountOnly?: boolean;
 }> = [
 	{ to: "/workbench", labelKey: "menu.workbench", icon: LuListTodo },

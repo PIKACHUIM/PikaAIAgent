@@ -17,7 +17,7 @@ import (
 // The test binary doubles as a read-only Codex fixture, observing the stdin of
 // the real exec path. Return only tags, never instructions or conversation data.
 func TestMain(m *testing.M) {
-	if len(os.Args) > 1 && os.Args[1] == "exec" && os.Getenv("PIKA_CONFIG_FIXTURE") == "1" {
+	if len(os.Args) > 1 && os.Args[1] == "exec" && os.Getenv("SAHAYI_CONFIG_FIXTURE") == "1" {
 		b, _ := io.ReadAll(os.Stdin)
 		prefix, _, _ := strings.Cut(string(b), "Continue this conversation")
 		for _, tag := range []string{"expert-one", "skill-one", "rule-one", "rule-two"} {
@@ -31,7 +31,7 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 func TestWorkspaceTurnRefreshRollbackRevocation(t *testing.T) {
-	t.Setenv("PIKA_CONFIG_FIXTURE", "1")
+	t.Setenv("SAHAYI_CONFIG_FIXTURE", "1")
 	root, _ := filepath.EvalSymlinks(t.TempDir())
 	other, _ := filepath.EvalSymlinks(t.TempDir())
 	var mode atomic.Int32

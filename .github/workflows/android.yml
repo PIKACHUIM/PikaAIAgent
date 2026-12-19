@@ -71,14 +71,14 @@ jobs:
           if [ -f android-build.log ]; then tail -n 400 android-build.log > ci-artifacts/logs/android.log; else echo "no build log" > ci-artifacts/logs/android.log; fi
           find packages/frontend/src-tauri/gen/android -name "*.apk" -type f -exec cp {} ci-artifacts/android/ \; || true
           ls -la ci-artifacts/android
-          git config user.name "pika-ci"
-          git config user.email "ci@pika.ai"
+          git config user.name "sahayi-ci"
+          git config user.email "ci@sahayi.ai"
           git checkout -B ci-artifacts/android
           git add -f ci-artifacts
           git commit -m "ci: android build log and apk" || echo "nothing to commit"
           git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" HEAD:ci-artifacts/android
       - uses: actions/upload-artifact@v4
         with:
-          name: pika-ai-android
+          name: sahayi-android
           path: packages/frontend/src-tauri/gen/android/app/build/outputs/apk/**/*.apk
           if-no-files-found: warn

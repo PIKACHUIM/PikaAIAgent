@@ -115,7 +115,7 @@ export default function LocalWorkspace() {
 						本地文件与命令执行仅在桌面客户端（Windows / macOS / Linux）可用。当前运行在浏览器中。
 					</Text>
 					<Text fontSize="xs" color="fg.muted" mt={2}>
-						桌面端使用 `pnpm tauri dev` 或安装打包后的 Pika AI 客户端。
+						桌面端使用 `pnpm tauri dev` 或安装打包后的 Sahayi 客户端。
 					</Text>
 				</Box>
 				<Link to="/">

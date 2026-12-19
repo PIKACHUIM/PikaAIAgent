@@ -15,7 +15,7 @@ interface ConversationsState {
  * 会话列表缓存。
  *
  * 会持久化到 localStorage：免登录（本地 API / sub2api）模式下没有云端存储，
- * 会话与消息完全依赖本地，刷新页面后需要能恢复。登录 Pika 云端时会清空，
+ * 会话与消息完全依赖本地，刷新页面后需要能恢复。登录 Sahayi 云端时会清空，
  * 避免不同账号之间串数据。
  */
 export const useConversationsStore = create<ConversationsState>()(

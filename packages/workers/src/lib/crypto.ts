@@ -39,10 +39,10 @@ export function randomCode(length = 6): string {
 	return out;
 }
 
-/** 生成用户 API Key：sk-pika-<32 hex> */
+/** 生成用户 API Key：sk-sahayi-<32 hex> */
 export function generateApiKey(): { key: string; prefix: string } {
 	const raw = randomHex(24);
-	const key = `sk-pika-${raw}`;
+	const key = `sk-sahayi-${raw}`;
 	return { key, prefix: key.slice(0, 16) };
 }
 

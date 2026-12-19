@@ -11,8 +11,8 @@
 		"cf-typegen": "wrangler types",
 		"typecheck": "tsc --noEmit",
 		"test": "vitest run",
-		"db:migrate:local": "wrangler d1 migrations apply pika-ai --local",
-		"db:migrate:remote": "wrangler d1 migrations apply pika-ai --remote",
+		"db:migrate:local": "wrangler d1 migrations apply sahayi --local",
+		"db:migrate:remote": "wrangler d1 migrations apply sahayi --remote",
 		"db:migrate:pg": "node scripts/migrate-pg.mjs",
 		"db:import:d1": "node scripts/import-d1.mjs"
 	},

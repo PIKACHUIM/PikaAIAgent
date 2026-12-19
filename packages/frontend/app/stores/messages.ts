@@ -14,7 +14,7 @@ interface MessagesState {
 
 /**
  * 消息缓存。免登录模式下这是唯一的消息存储（无云端），因此需要持久化。
- * 登录 / 退出 Pika 云端时统一清空。
+ * 登录 / 退出 Sahayi 云端时统一清空。
  */
 export const useMessagesStore = create<MessagesState>()(
 	persist(

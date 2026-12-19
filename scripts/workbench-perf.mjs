@@ -180,7 +180,7 @@ async function run() {
 	};
 	try {
 		const inventory = await fetch(`${url.origin}/api/remote/v1/devices`, {
-			headers: { authorization: `Bearer ${process.env.PIKA_PERF_TOKEN || ""}` },
+			headers: { authorization: `Bearer ${process.env.SAHAYI_PERF_TOKEN || ""}` },
 			redirect: "error",
 			signal: AbortSignal.timeout(10000),
 		});
@@ -254,8 +254,8 @@ async function run() {
 							window.WebSocket = class extends Original {
 								constructor(...args) {
 									super(...args);
-									if (args[1] === "pika-remote-v1") {
-										window.__pikaPerfSocket = this;
+									if (args[1] === "sahayi-remote-v1") {
+										window.__sahayiPerfSocket = this;
 										const history = new Set();
 										const write = this.send.bind(this);
 										this.send = (raw) => {
@@ -272,8 +272,8 @@ async function run() {
 												Array.isArray(msg.messages) &&
 												!msg.error
 											)
-												window.__pikaHistoryGeneration =
-													(window.__pikaHistoryGeneration || 0) + 1;
+												window.__sahayiHistoryGeneration =
+													(window.__sahayiHistoryGeneration || 0) + 1;
 										});
 									}
 								}
@@ -282,11 +282,11 @@ async function run() {
 						{
 							origin: url.origin,
 							userId: config.userId,
-							token: process.env.PIKA_PERF_TOKEN,
+							token: process.env.SAHAYI_PERF_TOKEN,
 						},
 					);
 					const page = await context.newPage();
-					if (!stage && process.env.PIKA_PERF_DEBUG) {
+					if (!stage && process.env.SAHAYI_PERF_DEBUG) {
 						page.on("pageerror", (e) => console.error(e.message));
 						page.on("console", (m) => console.error(m.type(), m.text()));
 						page.on("requestfailed", (r) =>
@@ -326,19 +326,19 @@ async function run() {
 						lane.echo.push(performance.now() - t);
 						if (turns % 10 === 0) {
 							const generation = await page.evaluate(
-								() => window.__pikaHistoryGeneration || 0,
+								() => window.__sahayiHistoryGeneration || 0,
 							);
 							t = performance.now();
 							await page.evaluate(() => {
-								if (!window.__pikaPerfSocket)
+								if (!window.__sahayiPerfSocket)
 									throw Error("no relay connection");
-								window.__pikaPerfSocket.close(4000, "staging reconnect probe");
+								window.__sahayiPerfSocket.close(4000, "staging reconnect probe");
 							});
 							await page
 								.getByText("连接已断开，正在重连…", { exact: true })
 								.waitFor();
 							await page.waitForFunction(
-								(previous) => window.__pikaHistoryGeneration > previous,
+								(previous) => window.__sahayiHistoryGeneration > previous,
 								generation,
 							);
 							await recovered.waitFor();
@@ -386,5 +386,5 @@ if (mode === "evaluate") {
 	(await import("node:url")).pathToFileURL(process.argv[1] ?? "").href
 )
 	console.log(`smoke CONFIG RUN.json | stage CONFIG RUN.json --authorized-staging=https://approved-host | evaluate RUN.json [ACCOUNT-USAGE.json]
-CONFIG: origin,userId,accountId,environment,approvalReference,active:[{device_id,workspace_id,runtime_id,session_id}]. Stage requires 20 already paired devices in one dedicated Pika account, five distinct active nodes and disposable sessions with an authorized lightweight echo runtime. Use an isolated Cloudflare staging account, valid PIKA_PERF_TOKEN for the entire run and a single UTC day. Install Playwright Chromium (or set PLAYWRIGHT_LIB / CHROMIUM_PATH). Smoke takes 1 turn on 1 local node. Stage sends 1 message/minute/node for 2h, reconnects every 10 turns. Samples include browser automation and network interception overhead. First screen is navigation to rendered restored history, echo is Send to matching rendered user message including runtime completion, reconnect is close to restored history. Stage runner does not create or revoke devices.
+CONFIG: origin,userId,accountId,environment,approvalReference,active:[{device_id,workspace_id,runtime_id,session_id}]. Stage requires 20 already paired devices in one dedicated Sahayi account, five distinct active nodes and disposable sessions with an authorized lightweight echo runtime. Use an isolated Cloudflare staging account, valid SAHAYI_PERF_TOKEN for the entire run and a single UTC day. Install Playwright Chromium (or set PLAYWRIGHT_LIB / CHROMIUM_PATH). Smoke takes 1 turn on 1 local node. Stage sends 1 message/minute/node for 2h, reconnects every 10 turns. Samples include browser automation and network interception overhead. First screen is navigation to rendered restored history, echo is Send to matching rendered user message including runtime completion, reconnect is close to restored history. Stage runner does not create or revoke devices.
 ACCOUNT-USAGE: {accountId,utcDay:'YYYY-MM-DD',source:'Cloudflare account usage',evidence,quotaEvidence,exportedAt,meters:{workerRequests:{used,limit},doRequests:{used,limit},doDurationGbSeconds:{used,limit},d1RowsRead:{used,limit},d1RowsWritten:{used,limit},d1StorageBytes:{used,limit}}}. Export actual full-account totals from Cloudflare usage/billing after UTC day closes. Use billable DO requests with the provider's message conversion and peak D1 stored bytes across the account. Supply evidence references and the applicable official quota source. Include other applications on the same account. Run evaluate separately for each load/account. Usage must be strictly below 70% of the approved Free limits (100000 requests, 100000 DO requests, 13000 GB-s, 5000000 rows read, 100000 rows written, 5000000000 bytes). Add observations:{runId,evidence,terminalEcho,networkRecovery,httpCpu,clientCenterRtt,centerNodeRtt,modelFirstToken} from the same run. RTT, CPU and first-token observations are raw millisecond arrays. Each terminalEcho entry requires {inputAtMs,visibleAtMs,inputMarker,renderedMarker,evidence}; each networkRecovery entry requires {networkRestoredAtMs,visibleAtMs,acknowledgedCursor,renderedCursor,evidence}. Use a single monotonic timebase for each pair. Capture terminalEcho from real terminal input until its marker renders. For networkRecovery, record last acknowledged event before dropping the network, restore it, and time until that cursor is rendered. Record HTTP CPU from Worker invocation traces, RTT probes from both hops throughout the test, and model request to first streamed content token independently. Attach timestamped traces as evidence. Every RTT sample must be ≤100 ms. P95 targets are 2000/300/3000/5 ms for recent-session first screen, terminal echo, acknowledged-event recovery and HTTP CPU. Model first token has no ceiling. Browser chat echo and socket reopen timings are diagnostic only.`);

@@ -69,7 +69,7 @@ type tokenWriter interface {
 
 func (c *center) tokens(r *http.Request, store tokenWriter, user publicUser) (map[string]any, error) {
 	now := time.Now().UTC()
-	access, err := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{"sub": user.ID, "iss": "pika-ai", "typ": "access", "role": user.Role, "iat": now.Unix(), "exp": now.Add(7 * 24 * time.Hour).Unix()}).SignedString(c.signingKey)
+	access, err := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{"sub": user.ID, "iss": "sahayi", "typ": "access", "role": user.Role, "iat": now.Unix(), "exp": now.Add(7 * 24 * time.Hour).Unix()}).SignedString(c.signingKey)
 	if err != nil {
 		return nil, err
 	}

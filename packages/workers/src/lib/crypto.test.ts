@@ -17,10 +17,10 @@ describe("crypto", () => {
 		expect(a).toHaveLength(64);
 	});
 
-	it("generateApiKey 生成 sk-pika- 前缀且唯一", () => {
+	it("generateApiKey 生成 sk-sahayi- 前缀且唯一", () => {
 		const a = generateApiKey();
 		const b = generateApiKey();
-		expect(a.key.startsWith("sk-pika-")).toBe(true);
+		expect(a.key.startsWith("sk-sahayi-")).toBe(true);
 		expect(a.key).not.toBe(b.key);
 		expect(a.prefix).toBe(a.key.slice(0, 16));
 	});

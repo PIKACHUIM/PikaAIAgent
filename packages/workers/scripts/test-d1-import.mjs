@@ -6,13 +6,13 @@ import { join } from "node:path";
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import postgres from "postgres";
 import { importSnapshot } from "./import-d1.mjs";
-const url = process.env.PIKA_TEST_DATABASE_URL;
+const url = process.env.SAHAYI_TEST_DATABASE_URL;
 const u = new URL(url);
 assert.ok(
 	["localhost", "127.0.0.1"].includes(u.hostname) &&
-		/^\/pika_(?:import|billing)_test_\w+$/.test(u.pathname),
+		/^\/sahayi_(?:import|billing)_test_\w+$/.test(u.pathname),
 );
-const dir = await mkdtemp(join(tmpdir(), "pika-import-"));
+const dir = await mkdtemp(join(tmpdir(), "sahayi-import-"));
 const file = join(dir, "source.sqlite");
 const sql = postgres(url, { max: 1 });
 try {

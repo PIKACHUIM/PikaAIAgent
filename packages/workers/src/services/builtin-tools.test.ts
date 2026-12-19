@@ -58,14 +58,14 @@ describe("braveSearch", () => {
 				}),
 			})),
 		);
-		const out = await braveSearch(env, "pika", 3);
+		const out = await braveSearch(env, "sahayi", 3);
 		expect(out).toContain("One");
 		expect(out).toContain("https://a.test");
 		expect(out).toContain("A & B");
 	});
 
 	it("reports missing key", async () => {
-		const out = await braveSearch({} as AppEnv, "pika", 3);
+		const out = await braveSearch({} as AppEnv, "sahayi", 3);
 		expect(out).toContain("BRAVE_API_KEY");
 	});
 });

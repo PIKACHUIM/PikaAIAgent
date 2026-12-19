@@ -1,5 +1,5 @@
 {
-	"name": "pika-ai",
+	"name": "sahayi",
 	"private": true,
 	"scripts": {
 		"dev:frontend": "pnpm --filter frontend dev",

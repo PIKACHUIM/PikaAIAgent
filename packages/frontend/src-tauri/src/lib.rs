@@ -230,7 +230,7 @@ fn local_git_worktree(app: tauri::AppHandle, name: String) -> Result<String, Str
   if target.exists() {
     return Err("同名 worktree 已存在".into());
   }
-  let branch = format!("pika/{safe}");
+  let branch = format!("sahayi/{safe}");
   let output = std::process::Command::new("git")
     .arg("-C")
     .arg(&root)

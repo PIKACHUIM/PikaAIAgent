@@ -1,4 +1,4 @@
--- Pika AI 初始化迁移
+-- Sahayi 初始化迁移
 -- 支持 D1（SQLite）和 PostgreSQL
 
 -- 用户表（带角色、状态、分组、余额）
@@ -149,7 +149,7 @@ CREATE TABLE IF NOT EXISTS groups (
 	updated_at TEXT NOT NULL
 );
 
--- 用户 API Key（Pika 云端生成的）
+-- 用户 API Key（Sahayi 云端生成的）
 CREATE TABLE IF NOT EXISTS api_keys (
 	id TEXT PRIMARY KEY,
 	user_id TEXT NOT NULL,

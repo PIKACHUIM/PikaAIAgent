@@ -4,7 +4,7 @@
 
 import { httpFetch } from "./http";
 
-const API_BASE_STORAGE_KEY = "pika-api-base";
+const API_BASE_STORAGE_KEY = "sahayi-api-base";
 
 function isTauriRuntime(): boolean {
 	return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -56,7 +56,7 @@ function normalizeApiBase(base: string): string {
 
 let apiBase: string = readStoredApiBase() ?? DEFAULT_API_BASE;
 
-/** 切换 Pika 云端地址（登录页 / 初始化页 / 连接设置可覆盖），传空则回落到默认地址 */
+/** 切换 Sahayi 云端地址（登录页 / 初始化页 / 连接设置可覆盖），传空则回落到默认地址 */
 export function setApiBase(base: string | null | undefined): void {
 	const next = normalizeApiBase(base ?? "");
 	apiBase = next || DEFAULT_API_BASE;
@@ -603,13 +603,22 @@ export const api = {
 		removeTeam: (id: string) =>
 			request<{ ok: boolean }>(`/api/agents/teams/${id}`, { method: "DELETE" }),
 		plan: (id: string, data: { goal: string; model: string }) =>
-			request<{ tasks: Array<{ role: string; task: string }> }>(
-				`/api/agents/teams/${id}/plan`,
-				{ method: "POST", body: JSON.stringify(data) },
-			),
+			request<{
+				tasks: Array<{ role: string; task: string }>;
+				fallback?: boolean;
+				cost_micros?: number;
+			}>(`/api/agents/teams/${id}/plan`, {
+				method: "POST",
+				body: JSON.stringify(data),
+			}),
 		run: (
 			id: string,
-			data: { goal: string; model: string; plan?: Array<{ role: string; task: string }> },
+			data: {
+				goal: string;
+				model: string;
+				plan?: Array<{ role: string; task: string }>;
+				async?: boolean;
+			},
 		) =>
 			request<{ run: AgentRunRow }>(`/api/agents/teams/${id}/run`, {
 				method: "POST",
@@ -617,6 +626,10 @@ export const api = {
 			}),
 		runs: () => request<{ runs: AgentRunRow[] }>("/api/agents/runs"),
 		runDetail: (id: string) => request<{ run: AgentRunRow }>(`/api/agents/runs/${id}`),
+		cancelRun: (id: string) =>
+			request<{ run: AgentRunRow }>(`/api/agents/runs/${id}/cancel`, {
+				method: "POST",
+			}),
 	},
 
 	// 支付 / 充值
@@ -1070,13 +1083,29 @@ export interface AgentTeamRow {
 	updated_at: string;
 }
 
+export type AgentStepStatus =
+	| "pending"
+	| "running"
+	| "succeeded"
+	| "failed"
+	| "canceled";
+
+export interface AgentPlanStep {
+	id?: string;
+	role: string;
+	task: string;
+	status?: AgentStepStatus;
+	output?: string;
+	error?: string | null;
+}
+
 export interface AgentRunRow {
 	id: string;
 	team_id: string;
 	user_id: string;
 	goal: string;
 	model: string;
-	status: "pending" | "running" | "succeeded" | "failed";
+	status: "pending" | "running" | "succeeded" | "failed" | "canceled";
 	plan: string | null;
 	result: string | null;
 	error_message: string | null;

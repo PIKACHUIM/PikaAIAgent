@@ -210,7 +210,7 @@ export class RemoteRelay extends DurableObject<AppEnv> {
 		return new Response(null, {
 			status: 101,
 			webSocket: client,
-			headers: { "Sec-WebSocket-Protocol": "pika-remote-v1" },
+			headers: { "Sec-WebSocket-Protocol": "sahayi-remote-v1" },
 		});
 	}
 

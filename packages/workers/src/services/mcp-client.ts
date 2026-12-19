@@ -53,7 +53,7 @@ export async function listMcpTools(server: McpServer): Promise<McpTool[]> {
 	await rpc(server, 1, "initialize", {
 		protocolVersion: "2024-11-05",
 		capabilities: {},
-		clientInfo: { name: "pika-ai", version: "0.1.0" },
+		clientInfo: { name: "sahayi", version: "0.1.0" },
 	}).catch(() => undefined);
 	const res = await rpc(server, 2, "tools/list", {});
 	if (res.error) throw new Error(res.error.message ?? "MCP tools/list 错误");

@@ -64,8 +64,8 @@ export async function importSnapshot(file, url) {
 			await tx`SELECT pg_advisory_xact_lock(1677712340)`;
 			const tables =
 				await tx`SELECT table_name FROM information_schema.tables WHERE table_schema='public'`;
-			if (tables.some((r) => r.table_name === "pika_import_receipt")) {
-				const receipt = await tx`SELECT digest FROM pika_import_receipt`;
+			if (tables.some((r) => r.table_name === "sahayi_import_receipt")) {
+				const receipt = await tx`SELECT digest FROM sahayi_import_receipt`;
 				if (receipt.length === 1 && receipt[0].digest === digest)
 					return { alreadyImported: true };
 			}
@@ -127,8 +127,8 @@ export async function importSnapshot(file, url) {
 				await tx`SELECT 1 FROM ledger_entries l WHERE reference_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM usage_logs u WHERE u.id=l.reference_id AND u.user_id=l.user_id) AND NOT EXISTS(SELECT 1 FROM subscriptions s WHERE s.id=l.reference_id AND s.user_id=l.user_id) AND NOT EXISTS(SELECT 1 FROM payment_orders o WHERE o.id=l.reference_id AND o.user_id=l.user_id) AND NOT EXISTS(SELECT 1 FROM redeem_codes r WHERE r.id=l.reference_id) LIMIT 1`;
 			if (missingLedger.length)
 				throw new Error("引用无效 ledger_entries.reference_id");
-			await tx`CREATE TABLE pika_import_receipt (digest text PRIMARY KEY, imported_at timestamptz NOT NULL DEFAULT now())`;
-			await tx`INSERT INTO pika_import_receipt(digest) VALUES (${digest})`;
+			await tx`CREATE TABLE sahayi_import_receipt (digest text PRIMARY KEY, imported_at timestamptz NOT NULL DEFAULT now())`;
+			await tx`INSERT INTO sahayi_import_receipt(digest) VALUES (${digest})`;
 			return { alreadyImported: false, counts };
 		});
 	} finally {

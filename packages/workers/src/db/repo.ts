@@ -1665,6 +1665,25 @@ export class Repo {
 				.returningAll()
 				.executeTakeFirstOrThrow(),
 
+		updateIfRunning: async (id: string, data: Partial<AgentRun>): Promise<AgentRun | null> =>
+			(await this.db
+				.updateTable("agent_runs")
+				.set({ ...data, updated_at: now() })
+				.where("id", "=", id)
+				.where("status", "=", "running")
+				.returningAll()
+				.executeTakeFirst()) ?? null,
+
+		cancel: async (id: string, userId: string): Promise<AgentRun | null> =>
+			(await this.db
+				.updateTable("agent_runs")
+				.set({ status: "canceled", error_message: "运行已取消", updated_at: now() })
+				.where("id", "=", id)
+				.where("user_id", "=", userId)
+				.where("status", "=", "running")
+				.returningAll()
+				.executeTakeFirst()) ?? null,
+
 		findById: async (id: string): Promise<AgentRun | null> =>
 			(await this.db
 				.selectFrom("agent_runs")
