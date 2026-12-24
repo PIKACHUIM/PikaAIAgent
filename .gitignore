@@ -16,3 +16,6 @@ node_modules
 **/build/
 **/.wrangler/
 **/dist/
+
+# Isolated third-party reference repositories used for architecture research.
+.codebuddy/reference-repos/
