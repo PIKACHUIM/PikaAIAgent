@@ -1,6 +1,6 @@
 # PRD：Sahayi 云端 Agent 管理平台
 
-> 状态：待确认
+> 状态：产品方向已确认，技术细节按执行前评审
 >
 > 本文定义产品需求，不定义具体 UI 代码和具体实现细节。
 
@@ -8,42 +8,41 @@
 
 ### 1.1 产品名称
 
-当前工作名：`Sahayi`。
+当前正式名称：`Sahayi`。
 
-后续允许重新命名，但在正式品牌确认前：
+后续如果品牌策略需要仍可改名，但当前阶段：
 
-- 代码仓库和内部模块继续使用 `Sahayi`；
+- 代码仓库和内部模块统一使用 `Sahayi`；
 - 用户可见名称通过品牌配置提供；
-- 不把产品名、协议名、包名、域名绑死在一次改名上；
-- 新名称必须符合“云端管理多种 Agent 管理客户端和执行 Agent”的实际用途。
+- 不把协议名和内部资源 ID 绑死在一次改名上；
+- Sahayi 的产品定位是云端管理多种 Manager Client 和执行 Agent。
 
 ### 1.2 产品愿景
 
-让用户从手机、平板、PC 或 Web 统一管理多台设备上的 Agent 管理客户端，再由这些管理客户端管理实际执行任务的 Agent。
+让手机、平板、PC 和 Web 都成为 Manager Client。每个 Manager Client 既可以直接提供基本对话、CLI/聊天模式，也可以管理本机或远程的其他 Manager Client，再由这些客户端管理实际执行任务的 Agent。
 
-用户不需要理解每个工具的私有协议，也不需要为每个 Agent 单独维护远程入口。平台通过统一的会话、任务、审批、产物、工作区和用量模型，提供一致体验；无法结构化接入的工具至少通过终端级兼容运行。
+用户不需要理解每个工具的私有协议，也不需要为每个 Agent 单独维护远程入口。平台通过统一的会话、任务、审批、产物、工作区和用量模型，提供一致体验；无法结构化接入的工具至少通过终端级兼容运行。不同 Manager Client 的能力可以有差异，必须通过 Capability 和兼容等级明确展示。
 
 ### 1.3 产品结构
 
 ```text
-用户管理端
-  手机 / 平板 / PC / Web
+Manager Client：手机 / 平板 / PC / Web
           │
-          ▼
-服务器
-  Workers + Go Server/Relay
+          ├── 直接 Agent 模式：基本对话 / CLI / 聊天模式
           │
-          ▼
-管理客户端
-  Sahayi / Kettu / Ovis / Orca
+          ├── 管理其他 Manager Client
+          │       ├── Sahayi
+          │       ├── Kettu
+          │       ├── Ovis
+          │       └── Orca
           │
-          ▼
-Agent
-  Codex / Claude Code / CodeBuddy / WorkBuddy / OpenCode / Pi ...
-          │
-          ▼
-会话
-  会话消息、工具调用、审批、文件、终端、产物、用量
+          └── 管理 Manager Client 下的 Agent
+                  ├── Codex / Claude Code / CodeBuddy
+                  ├── WorkBuddy / OpenCode / Pi
+                  └── 其他 CLI / ACP / App Server Agent
+
+服务器：Workers + Go Server/Relay
+Agent 会话：消息、工具调用、审批、文件、终端、产物、用量
 ```
 
 ## 2. 用户与组织模型
@@ -125,15 +124,15 @@ Agent
 
 ### 4.2 多管理客户端统一管理
 
-用户有两台电脑：一台运行 Kettu，一台运行 Ovis；Sahayi 管理端展示两个管理客户端，并能按能力选择会话、终端、工作区或审批操作。
+用户有两台电脑：一台运行 Kettu，一台运行 Ovis；当前使用的手机/平板/PC Sahayi Manager Client 展示两个远程 Manager Client，并能按能力选择会话、终端、工作区或审批操作。Sahayi 自身也可以直接开启基本对话或 CLI/聊天模式，成为一个 Agent 执行入口。
 
 ### 4.3 本地模型网关统一
 
-用户在 Magpie 中配置多个订阅和模型路由，Sahayi Node 发现本地 Magpie，读取模型目录并将其提供给本地 Agent；云端不读取 Magpie 的密钥文件。
+用户在 Sahayi Manager Client 中直接使用集成的 Magpie 核心能力配置多个订阅和模型路由；如果当前平台环境不适合嵌入，则通过本地 Magpie Connector 兼容原生 Magpie。模型目录、路由组、额度耗尽切换和“强模型指挥弱模型”策略统一出现在 Sahayi 中；云端不读取本地订阅密钥。
 
-### 4.4 CC Switch 一键导入
+### 4.4 CC Switch 能力复用
 
-用户在 Sahayi 平台选择“导入到 CC Switch”，平台生成用户专属的 `ccswitch://` 深链接，用户确认后将 Provider、模型、API 地址和可选用量查询脚本导入 CC Switch。
+用户在 Sahayi Manager Client 中直接使用 CC Switch 的配置管理能力，包括 Provider、MCP、Skill、Prompt 和支持的 Agent 配置切换。优先复用 CC Switch 的核心模块或官方扩展边界，使用户不必额外下载安装 CC Switch；若许可证、运行时或架构不允许嵌入，则降级为内置等价能力 + 官方 `ccswitch://` 深链接导入，而不是直接写入 CC Switch 私有数据库。
 
 ### 4.5 GitHub 项目管理
 
@@ -169,8 +168,10 @@ Agent
 | PRD-BILL-001 | 管理员配置模型 API 来源和模型 | P0 | 用户只能看到允许的模型 |
 | PRD-BILL-002 | 用户拥有额度、倍率和用量记录 | P0 | 请求前检查额度，请求后记录用量 |
 | PRD-BILL-003 | 支持充值、兑换码、套餐和人工确认 | P1 | 订单状态可追踪且幂等 |
-| PRD-BILL-004 | 管理员可设置用户/组织额度和限流 | P1 | 超额请求被拒绝并给出原因 |
-| PRD-BILL-005 | 用量按组织、用户、客户端、Agent、模型和渠道聚合 | P1 | 可看日报、月报和明细 |
+| PRD-BILL-004 | 支持组织、用户、API Key、模型、工作区、会话级额度、成本上限和限流 | P0 | 每层可独立设置预算/策略，超额请求被拒绝并给出原因 |
+| PRD-BILL-005 | 用量按组织、用户、API Key、客户端、Agent、模型、工作区、会话和渠道聚合 | P0 | 可看日报、月报、明细和成本归因 |
+| PRD-BILL-006 | 会话开始前提供成本预览，参考 Kettu 的模型/上下文/预计用量展示 | P0 | 用户能看到预计成本、预算余额、限额和风险提示 |
+| PRD-BILL-007 | 计费和限额参考 sub2api 的 Provider、Key、模型倍率、用户和组织管理思路 | P1 | 同一模型通过不同 API Key 的成本和策略可区分 |
 
 ### 5.3 管理客户端接入
 
@@ -182,6 +183,7 @@ Agent
 | PRD-CLIENT-004 | 客户端凭证可单独撤销 | P0 | 撤销后只能重新配对 |
 | PRD-CLIENT-005 | 平台显示客户端降级原因 | P1 | 版本、权限或能力不足可见 |
 | PRD-CLIENT-006 | 不改第三方源码，通过插件/SDK/CLI/公开协议接入 | P0 | Connector 有来源、版本和许可记录 |
+| PRD-CLIENT-007 | 手机、平板、PC、Web 均可作为 Manager Client，直接对话或管理其他 Manager Client/Agent | P0 | 同一账户可从任一设备切换本机、远程客户端和 Agent |
 
 ### 5.4 Agent 和会话
 
@@ -204,7 +206,7 @@ Agent
 | PRD-WORK-002 | 读取文件、Diff、Git 状态和测试结果 | P0 | 会话与工作区关联 |
 | PRD-WORK-003 | 文件写入和命令执行必须经过权限策略 | P0 | 无授权不执行 |
 | PRD-WORK-004 | 支持 GitHub Issue、PR、评论和 CI 状态 | P1 | Token 按最小权限保存 |
-| PRD-WORK-005 | 支持 Cloudflare 项目、部署和日志操作 | P1 | 写操作有审批和审计 |
+| PRD-WORK-005 | 支持 Cloudflare 项目、部署和日志操作 | P1 | 写操作按权限模式控制并有审批和审计 |
 | PRD-WORK-006 | 支持产物预览、下载、分享和生命周期 | P1 | 产物权限与工作区一致 |
 
 ### 5.6 Skills、Rules、MCP 和插件市场
@@ -235,11 +237,12 @@ Agent
 |---|---|---|---|
 | PRD-MODEL-001 | 管理员可配置 API 来源、协议、模型、价格和限流 | P0 | 模型目录可供客户端发现 |
 | PRD-MODEL-002 | 支持 OpenAI Chat/Responses、Anthropic Messages、Gemini 等协议适配 | P0 | 协议转换可观测且错误可解释 |
-| PRD-MODEL-003 | 支持 Magpie 作为本地模型网关 | P1 | Node 探测 `/api/hello`，读取 `/v1/models` |
-| PRD-MODEL-004 | 支持 CC Switch 的 Provider/MCP/Skill/Prompt 深链接导入 | P1 | 用户确认后唤起 `ccswitch://` |
-| PRD-MODEL-005 | 支持路由组、故障转移和额度耗尽切换 | P1 | 记录每次实际路由决策 |
-| PRD-MODEL-006 | 支持强模型 Coordinator/弱模型 Worker 路由 | P1 | 可配置模型角色、预算和降级策略 |
-| PRD-MODEL-007 | 不直接写 Magpie 配置文件或 CC Switch SQLite | P0 | Connector 通过公开接口或用户确认流程操作 |
+| PRD-MODEL-003 | 完整支持 Magpie 的 Provider、订阅、模型目录、路由组、额度耗尽切换和意图路由；优先集成 Magpie 核心能力 | P0 | Sahayi 内可完成 Magpie 的主要配置和路由使用；不能嵌入时自动降级为 Connector |
+| PRD-MODEL-004 | 直接复用 CC Switch 的 Provider、MCP、Skill、Prompt 和 Agent 配置切换能力 | P0 | 优先内置/复用核心；受许可证或架构限制时使用官方深链接且不写私有数据库 |
+| PRD-MODEL-005 | 支持路由组、故障转移和额度耗尽切换 | P0 | 记录每次实际路由决策和成本 |
+| PRD-MODEL-006 | 支持强模型 Coordinator/弱模型 Worker 路由 | P0 | 可配置模型角色、预算、降级策略和任务关系 |
+| PRD-MODEL-007 | 保护第三方密钥和私有存储，不直接写 Magpie/CC Switch 私有数据库作为正式协议 | P0 | 通过公开 API、嵌入模块、插件或用户确认流程操作 |
+| PRD-MODEL-008 | 支持 API Key-模型、组织、用户、工作区、会话的成本控制 | P0 | 发起任务前可预览并在运行中拦截超预算 |
 
 ## 6. 权限模型
 
@@ -277,9 +280,72 @@ approval.read / approval.respond
 plugin.install / skill.install / mcp.write
 channel.read / channel.write
 admin.audit / admin.policy
+budget.org / budget.user / budget.api_key / budget.model
+budget.workspace / budget.session
+cost.preview / cost.enforce
 ```
 
-### 6.3 高风险动作
+### 6.3 权限模式
+
+参考用户提供的“权限模式”交互，平台将权限模式做成可切换策略，并允许组织、用户、Workspace、Session 分层覆盖：
+
+```text
+Always Ask          每个高风险动作都询问
+Accept Edits        允许工作区内编辑，命令/外部操作仍询问
+Plan                只规划和读取，不执行写操作
+自动                 按组织/Workspace 策略自动判断
+Don't Ask           不主动询问，但仍受硬性拒绝规则限制
+Bypass Permissions  仅在明确允许的受控环境中显示
+Full Access         完整访问，必须具备高权限且可审计
+```
+
+要求：
+
+- 权限模式不是绕过服务器策略的前端开关；
+- `Bypass Permissions` 和 `Full Access` 默认隐藏或禁用；
+- 高风险模式必须显示风险、作用范围、额度和审计提示；
+- 组织策略可以禁止某些模式；
+- 每个 Session 显示当前有效模式和来源；
+- 聊天渠道不能默认触发 `Full Access`；
+- 模式变更需要记录审计并可回滚。
+
+### 6.4 预算和成本控制
+
+预算层级：
+
+```text
+Organization
+  → User
+    → API Key
+      → Provider/Model
+        → Workspace
+          → Session
+```
+
+每层都可以配置：
+
+- 预算上限；
+- 时间窗口；
+- 输入/输出 Token 上限；
+- 请求次数；
+- 并发数；
+- 单次任务成本上限；
+- 允许的模型和 Provider；
+- 超额后的拒绝、降级或审批策略。
+
+会话开始前显示：
+
+```text
+当前模型
+预计输入/输出
+预计最低/最高成本
+当前 Session 预算
+Workspace 剩余预算
+User/API Key/Organization 剩余预算
+可能触发的降级或审批
+```
+
+### 6.5 高风险动作
 
 以下动作默认需要审批或更高权限：
 
@@ -308,8 +374,8 @@ admin.audit / admin.policy
 - 设备凭证可独立撤销；
 - API Key 默认只在 Node/本地安全存储中出现；
 - 云端日志脱敏；
-- 默认 E2EE；
-- 权限策略在服务器和 Node 双重校验；
+- 默认 E2EE，但组织/用户可以切换 Cloud Readable/Hybrid；
+- 权限模式和预算策略在服务器、Manager Client 和 Node 双重/多重校验；
 - 外部渠道使用短期签名链接和一次性确认；
 - 插件和 Skill 安装前展示权限。
 
@@ -349,6 +415,7 @@ event_id
 - 节点配对、在线状态、撤销；
 - Sahayi/Kettu/Ovis/Orca 同级客户端注册模型；
 - Runtime/Agent/Session/Task/Approval 统一模型；
+- Kettu Plugin Bridge；
 - Codex、Claude Code、CodeBuddy 的本地 Connector；
 - Herdr 基础 Connector；
 - 会话读取、发送、停止、审批；
@@ -359,17 +426,16 @@ event_id
 
 ### P1
 
-- Orca Connector；
 - Ovis SDK Connector；
-- Kettu Plugin Bridge；
+- Orca Connector；
 - GitHub PR/Issue；
 - Cloudflare；
 - 产物；
 - 定时任务；
 - 模型路由和故障转移；
-- Magpie Connector；
-- CC Switch 深链接；
-- QQ/微信/企业微信/飞书/TG 渠道；
+- Magpie 核心复用/完整 Connector；
+- CC Switch 核心复用/官方深链接回退；
+- QQ/微信/企业微信/飞书/Telegram 等常见渠道；
 - 市场。
 
 ### P2

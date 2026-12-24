@@ -1,8 +1,8 @@
 # Sahayi 产品与工程方案文档集
 
-> 当前项目工作名：`Sahayi`
+> 当前项目正式名称：`Sahayi`
 >
-> 状态：待产品确认后执行
+> 状态：产品方向已确认，技术细节按执行前评审
 >
 > 文档集版本：`v0.2-draft`
 >
@@ -19,17 +19,24 @@
 | 5 | [生态与集成](./05-ecosystem-integrations.md) | 明确 GitHub、Cloudflare、MCP、Skill、Rules、市场和聊天平台 |
 | 6 | [安全与运维](./06-security-operations.md) | 明确身份、组织权限、密钥、E2EE、审计、备份和发布 |
 | 7 | [开发计划](./07-development-plan.md) | 明确阶段、依赖、里程碑、验收和不做事项 |
-| 8 | [决策与待确认项](./08-decisions-open-questions.md) | 集中记录需要用户确认的选择和可撤销决策 |
+| 8 | [决策与实施约束](./08-decisions-open-questions.md) | 集中记录已确认决策、技术评审项和可撤销约束 |
 
 ## 2. 统一术语
 
-### 2.1 用户管理端（Management Client）
+### 2.1 Manager Client（管理客户端）
 
-手机、平板、PC、Web 等用户操作端。它可以管理本机的管理客户端，也可以管理远程设备上的管理客户端。
+手机、平板、PC、Web 都是 Manager Client。一个 Manager Client 既可以：
 
-### 2.2 管理客户端（Manager Client）
+- 直接充当 Agent，提供基本对话、CLI、聊天模式和任务入口；
+- 管理本机或远程的 Codex、Claude Code、CodeBuddy 等 Agent；
+- 管理本机或远程的其他 Manager Client，例如 Kettu、Ovis、Orca、Sahayi；
+- 作为用户使用服务器控制面、节点、工作区和模型能力的操作端。
 
-负责管理 Agent 的客户端或工作台。第一批明确兼容四类：
+设备形态不是架构层级。手机/平板/PC 不再被定义为独立的“用户管理端”，而是同一个 Manager Client 能力在不同平台的实现。
+
+### 2.2 兼容 Manager Client
+
+负责管理 Agent、会话、工作区和其他 Manager Client 的客户端或工作台。第一批明确兼容四类：
 
 ```text
 Sahayi  自建管理客户端
@@ -72,35 +79,38 @@ Go Server/Relay：自托管控制面、节点服务、长连接和中继能力
 ## 3. 目标拓扑
 
 ```text
-手机 / 平板 / PC / Web
-        │ 用户管理端
-        ▼
-服务器：Workers + Go Server/Relay
+Manager Client：手机 / 平板 / PC / Web
         │
-        ├── 管理客户端 1：Sahayi
-        ├── 管理客户端 2：Kettu
-        ├── 管理客户端 3：Ovis
-        └── 管理客户端 4：Orca
-                    │
-                    ├── Agent 1：Codex
-                    │       └── 会话 1 / 会话 2
-                    ├── Agent 2：Claude Code
-                    │       └── 会话 3
-                    └── Agent 3：CodeBuddy
-                            └── 会话 4
+        ├── 直接 Agent 模式：基本对话 / CLI / 聊天模式
+        │
+        ├── 管理本机或远程的 Manager Client
+        │       ├── Sahayi
+        │       ├── Kettu
+        │       ├── Ovis
+        │       └── Orca
+        │
+        └── 管理 Manager Client 下的 Agent
+                ├── Codex
+                │       └── 会话 1 / 会话 2
+                ├── Claude Code
+                │       └── 会话 3
+                └── CodeBuddy
+                        └── 会话 4
+
+服务器：Workers + Go Server/Relay 为所有 Manager Client 提供控制面和连接能力
 ```
 
 ## 4. 硬约束
 
-1. 当前工作名是 `Sahayi`，正式品牌名以后再决定；代码、包名和域名不得在未确认前大面积改名。
-2. `Sahayi`、`Kettu`、`Ovis`、`Orca` 是四个同级兼容管理客户端，必须用同一套核心管理能力和 Capability 语义描述。
+1. 当前正式名称是 `Sahayi`；后续如需品牌改名，必须通过独立迁移决策，不能在功能开发中大面积改动内部协议和资源 ID。
+2. `Sahayi`、`Kettu`、`Ovis`、`Orca` 是四个同级兼容管理客户端，使用同一套核心管理契约和 Capability 语义描述，但允许实际能力有差异。
 3. 不修改 Kettu 或 Orca 的源码，不维护私有长期分叉，不逆向其私有 Relay。
 4. 第三方优先通过插件、SDK、CLI、公开 HTTP/WS、OpenRPC、ACP 或官方深链接接入。
-5. 不直接写入 CC Switch 的 SQLite 数据库，不直接改写 Magpie 的只读设置文件。
+5. Magpie 和 CC Switch 优先采用可复用的核心能力或官方扩展边界；若嵌入/复用受许可证或架构限制，必须保留独立 Connector，不直接写第三方私有数据库。
 6. 平台前端不得为每种 Agent 做一套完全独立页面，必须以统一会话、任务、审批、产物和能力模型渲染。
-7. 默认按最小权限和端到端加密设计；云端可读模式必须是明确的组织/用户选择。
+7. 默认按最小权限和端到端加密设计；云端可读模式必须可以由组织/用户策略修改。
 8. 禁止重复实现第三方已经成熟的能力，优先适配并复用其公开能力。
-9. 现有 React/Tauri 是迁移期实现；Sahayi 后续目标客户端采用 NSGo，Web 也使用 NSGo Web 目标，不把 WebView 当作最终 App 架构。
+9. Sahayi 客户端立即切换到 NSGo 目标架构；不再把 React/Tauri 作为后续主线，但迁移期间保留回退版本。
 
 ## 5. 参考代码
 

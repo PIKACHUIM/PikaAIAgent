@@ -1,6 +1,6 @@
 # 生态与集成方案
 
-> 状态：待确认
+> 状态：产品方向已确认，技术细节按执行前评审
 >
 > 原则：优先使用公开 API、SDK、CLI、插件和深链接，不重复实现第三方已有能力，不修改 Kettu/Orca 源码。
 
@@ -56,7 +56,9 @@ Agent 执行器
 
 ### 2.1 定位
 
-Magpie 是本地模型网关和 Agent 模型选择器，不是远程 Agent 管理器。它适合解决：
+Magpie 是本地模型网关和 Agent 模型选择器，不是远程 Agent 管理器。Sahayi 的目标不是只检测 Magpie，而是优先在 Manager Client 内复用 Magpie 的核心能力；如果核心模块不能以兼容许可证和可维护方式嵌入，再提供本地 Magpie Connector。
+
+它适合解决：
 
 - 多个订阅和 API 来源统一；
 - 模型目录统一；
@@ -96,9 +98,21 @@ Gemini Client      http://127.0.0.1:<port>
 
 会话关联可使用 `X-Magpie-Session` 和路由查询接口，前提是版本支持。
 
-### 2.3 强模型指挥弱模型
+### 2.3 集成策略
 
-Sahayi 不复制 Magpie 的路由内核，而把其能力纳入统一模型路由抽象：
+按以下顺序评估：
+
+1. 复用 Magpie 可独立引用的核心模块；
+2. 保留 Magpie 的 Provider、订阅、路由组、故障转移、意图路由和用量语义；
+3. 将 Magpie 的 UI 配置映射到 Sahayi 的 Provider/Model/Routing 页面；
+4. 如果无法嵌入，则通过官方 CLI、Gateway API 或本地 Connector 完整接入；
+5. 任何嵌入都必须通过许可证、依赖和安全审查。
+
+Sahayi 不为“模型池、故障转移、路由组、意图路由”重新发明另一套互相冲突的规则；平台统一展示和审计，底层优先复用 Magpie 能力。
+
+### 2.4 强模型指挥弱模型
+
+Sahayi 复用 Magpie 的路由组、Provider 和模型能力，并在其上增加 Coordinator/Worker 编排：
 
 ```text
 Coordinator
@@ -129,7 +143,7 @@ budget_before
 budget_after
 ```
 
-### 2.4 禁止事项
+### 2.5 禁止事项
 
 - 不直接写 Magpie `settings.json`；
 - 不直接修改 Magpie provider 文件；
@@ -143,7 +157,9 @@ budget_after
 
 ### 3.1 定位
 
-CC Switch 是本地配置管理器和本地路由/聚合工具，负责：
+CC Switch 是本地配置管理器和本地路由/聚合工具。Sahayi 的目标是直接复用 CC Switch 的主要功能，让用户不必为了模型、MCP、Skill、Prompt 和 Agent 配置切换再单独安装一个 CC Switch。
+
+负责：
 
 - Claude Code、Codex、Gemini CLI 等工具的 Provider 切换；
 - MCP、Skills、Prompts 管理；
@@ -153,9 +169,21 @@ CC Switch 是本地配置管理器和本地路由/聚合工具，负责：
 - 云同步；
 - `ccswitch://` 深链接导入。
 
-### 3.2 官方接入方式
+### 3.2 复用策略
 
-Sahayi 不写 CC Switch 数据库，采用：
+按以下顺序实现：
+
+1. 评估 CC Switch 的 Rust 核心、配置模型和可独立复用模块；
+2. 在 Sahayi Manager Client 内直接提供 Provider、MCP、Skill、Prompt、Agent 配置切换；
+3. 保留 CC Switch 已有的配置回填、Local Routing、格式转换和故障转移语义；
+4. 对不能嵌入的部分，使用官方深链接/CLI/插件作为适配层；
+5. 通过许可证和依赖审查后再确定采用源码模块、独立进程还是 Connector。
+
+不允许为了“直接复用”而写入 CC Switch 私有 SQLite 或绕过用户确认。内置实现必须能在没有 CC Switch 单独安装的情况下工作。
+
+### 3.3 官方深链接回退
+
+当核心模块不能嵌入时，Sahayi 采用：
 
 1. 生成用户专属 `ccswitch://v1/import?...` 深链接；
 2. 用户点击；
@@ -180,7 +208,7 @@ Sahayi 不写 CC Switch 数据库，采用：
 - 明确用户确认步骤；
 - 防止重复点击造成重复 Provider。
 
-### 3.3 限制
+### 3.4 限制
 
 - CC Switch 本身不是稳定的远程 API；
 - 不能依赖本地路由端口作为云端控制接口；
@@ -531,8 +559,9 @@ release notes
 - Cloudflare 只读资源和部署状态；
 - MCP 基础管理；
 - Skill/Rules 基础管理；
-- Magpie 本地模型发现；
-- CC Switch 深链接导入；
+- Magpie 核心能力评估和本地 Connector；
+- CC Switch 核心能力评估和官方深链接回退；
+- Provider/Model/路由组/成本预览；
 - Artifact 元数据和预览。
 
 ### P1
@@ -544,7 +573,9 @@ release notes
 - Skill 市场；
 - Theme 市场；
 - 定时任务；
-- QQ/微信/企业微信/飞书/TG。
+- QQ/微信/企业微信/飞书/Telegram 等常见渠道全覆盖；
+- Magpie/CC Switch 内置核心能力或完整 Connector；
+- 多渠道统一会话。
 
 ### P2
 

@@ -2,7 +2,9 @@
 
 > 本文为早期合并版方案，详细拆分版请以 [`dev/README.md`](../dev/README.md) 及其文档集为准。
 >
-> 状态：待用户确认
+> D-001 至 D-012 已在 [`dev/08-decisions-open-questions.md`](../dev/08-decisions-open-questions.md) 固化；本文保留为历史合并版，不作为最新执行顺序的唯一依据。
+>
+> 状态：产品方向已确认，技术细节按 `dev/` 文档执行
 >
 > 日期：2026-12-25
 >

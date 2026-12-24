@@ -1,185 +1,285 @@
-# 决策记录与待确认问题
+# 决策记录：Sahayi 平台方向
 
-> 状态：需要用户确认
+> 状态：产品方向已确认，进入技术拆解与分阶段实现
 >
-> 本文是执行前的决策闸门。未确认的内容不能被实现阶段当作既定需求。
+> 本文记录用户已确认的 D-001 至 D-012。后续只能对实现细节、许可证、第三方接口稳定性和安全性做技术评审；如发现不可实现或合规阻塞，必须单独提出，不得静默改变产品结构。
 
-## 1. 已明确的产品方向
-
-以下来自用户明确要求，作为当前方案基线：
-
-| 决策 | 当前结论 |
-|---|---|
-| 当前项目名 | `Sahayi` 是当前工作名，后续可以重新命名 |
-| 文档位置 | 详细方案放在 `dev/` |
-| 产品优先级 | 先做云端管理平台，后续做自建 App |
-| 兼容客户端 | Sahayi、Kettu、Ovis、Orca 是四个兼容的 Agent 管理客户端 |
-| 结构 | 手机/平板/PC 用户管理端 → 服务器 → 管理客户端 → Agent → 会话 |
-| 平台模型 | 平台/组织 → 用户 → 管理客户端 → Agent |
-| 能力方向 | 参考 Kettu、Sahayi、Orca，并增加 GitHub、Cloudflare、MCP、Skill、Rules、产物、定时任务、市场、用量和聊天渠道 |
-| 模型管理 | 支持 Magpie、CC Switch 等模型切换管理能力 |
-| 调度逻辑 | 支持强模型指挥弱模型完成子任务 |
-| 第三方约束 | 禁止重复造轮子，禁止修改 Kettu/Orca 源码，优先插件等方式接入 |
-| UI 方向 | 美观、主题、插件、市场和多端一致 |
-
-## 2. 必须确认的产品决策
-
-请在评审后给每项一个选择或修改意见。
+## 1. 已确认决策
 
 ### D-001：正式名称
 
-当前工作名是否继续使用到第一阶段完成？
+正式名称确定为：`Sahayi`。
+
+后续可以继续做品牌、Logo、域名和视觉优化，但代码、文档、客户端和服务器统一以 Sahayi 为当前正式产品名。
+
+### D-002：四类客户端支持方式
+
+Sahayi、Kettu、Ovis、Orca 是四个同级兼容的 Manager Client。
+
+它们需要提供相同的核心管理入口，但允许实际能力存在差异：
+
+- 客户端注册和身份；
+- 在线状态；
+- Agent/Runtime 发现；
+- Session 读取和发送；
+- 任务、审批、停止和恢复；
+- 工作区、终端和产物；
+- 事件和重连。
+
+不同能力必须通过 `Capability`、兼容等级、版本和限制说明展示，不能伪造不存在的能力。
+
+### D-003：服务器部署方式
+
+Workers 和 Go Server/Relay 是分开的部署形态，不要求同时部署：
 
 ```text
-推荐：继续使用 Sahayi 作为内部项目名和第一阶段可见名，正式品牌名后置。
+托管部署：Cloudflare Workers + D1/DO/R2
+自托管部署：Go Server + Go Relay + PostgreSQL/S3
 ```
 
-影响：包名、域名、客户端显示名、协议字段和文档引用。
+接受 Workers 缺少部分 Go Server 能力，例如：
 
-### D-002：四类客户端的“相同支持”
+- 本地进程控制；
+- 本机终端；
+- 文件系统；
+- 系统级服务；
+- 需要长驻进程的本地 Connector。
 
-“相同支持”采用以下定义是否正确？
-
-```text
-相同的核心管理入口和协议：客户端注册、Agent 发现、Session、输出、发送、停止、审批、工作区、事件和状态。
-具体客户端不具备的能力由 Capability 明确降级，而不是伪造支持。
-```
-
-影响：前端抽象、Connector、测试和用户预期。
-
-### D-003：服务器部署优先级
-
-```text
-A. Cloudflare Workers 托管优先
-B. Go Server 自托管优先
-C. Cloudflare + Go Server 混合优先
-```
-
-推荐：C。Workers 做默认 Control Plane，Go Server/Relay 提供自托管和本地长连接能力。
+这些差异通过 `server_capabilities` 明确返回；Worker 不支持的能力显示为 `unsupported`，不能伪装为完整支持。
 
 ### D-004：E2EE 默认模式
 
-```text
-A. 默认 E2EE，用户可选云端可读
-B. 默认云端可读，组织可选 E2EE
-C. 由组织管理员强制决定
-```
-
-推荐：A；企业组织可由管理员强制 B 或 A。
-
-### D-005：第一批客户端 Connector
+采用默认 A：
 
 ```text
-A. Sahayi + Herdr + Codex/Claude/CodeBuddy
-B. 同时完成 Sahayi/Kettu/Ovis/Orca 四端
-C. 先只做 Sahayi，第三方后置
+默认 E2EE，用户/组织可以修改为云端可读或混合模式
 ```
 
-推荐：A 作为可交付 MVP，同时建立 Kettu/Ovis/Orca Connector 骨架和兼容契约；不建议四个客户端一开始同时做到完整交互。
+隐私模式：
+
+```text
+E2EE
+Cloud Readable
+Hybrid
+```
+
+用户或组织可以修改，但必须：
+
+- 受组织策略和权限控制；
+- 显示会话、工作区和历史数据影响；
+- 写入审计；
+- 允许后续回退；
+- 不承诺已被云端读取的明文自动消失。
+
+### D-005：Connector 优先级
+
+Kettu Connector 优先实现可用闭环，但其他管理客户端也必须纳入兼容体系：
+
+```text
+第一优先：Kettu Plugin Bridge
+并行契约：Sahayi / Ovis / Orca
+随后：Codex / Claude Code / CodeBuddy / Herdr / Magpie / CC Switch
+```
+
+Kettu 优先不代表只支持 Kettu，也不代表把其他 Connector 永久后置。
 
 ### D-006：NSGo 迁移策略
 
-```text
-A. 立刻替换 React/Tauri
-B. NSGo Web PoC 与 React/Tauri 并行
-C. 先继续 React/Tauri，NSGo 最后迁移
-```
+采用立即切换：
 
-推荐：B。管理平台优先，但保留当前客户端回退。
+- Sahayi 的主客户端直接切换到 NSGo；
+- Web 使用 NSGo Web 目标；
+- Windows/macOS/Linux/Android/iOS 共用 NSGo 领域逻辑和 UI 设计 Token；
+- 现有 React/Tauri 只作为迁移期回退版本；
+- 后续不再以 React/Tauri 继续扩展 Sahayi 主客户端能力。
 
 ### D-007：Magpie 集成深度
 
-```text
-A. 仅本地发现和模型目录同步
-B. 加上本地模型调用和路由决策可见
-C. 远程控制 Magpie Provider/订阅配置
-```
+目标是完整支持 Magpie，而不只是“发现本地 Magpie”：
 
-推荐：B。不要直接写 Magpie 配置文件；C 需要 Magpie 官方稳定远程 API 后再评估。
+- 优先集成或复用 Magpie 核心功能；
+- 支持 Provider、订阅、模型目录；
+- 支持路由组、额度耗尽切换、故障转移和意图路由；
+- 支持 OpenAI/Anthropic/Gemini 等协议转换；
+- 支持用强模型指挥弱模型；
+- 支持用量和路由决策可视化；
+- 让用户不必额外下载 Magpie 客户端。
+
+技术上先做许可证、依赖和嵌入边界评估：
+
+1. 可独立引用的核心模块优先内置；
+2. 不适合嵌入时使用本地 Magpie Connector；
+3. 不直接写入 Magpie 私有配置和密钥文件；
+4. 不把未经公开的 Magpie 私有结构当成稳定协议。
 
 ### D-008：CC Switch 集成深度
 
-```text
-A. 只提供 ccswitch:// Provider 深链接
-B. 增加 MCP/Prompt/Skill 深链接
-C. 直接同步 CC Switch 数据库
-```
+目标不是简单对接 CC Switch，而是直接复用 CC Switch 的主要功能：
 
-推荐：B；禁止 C。
+- Provider；
+- MCP；
+- Skills；
+- Prompts；
+- Claude Code/Codex 等 Agent 配置切换；
+- Local Routing；
+- API 格式转换；
+- 故障转移；
+- 配置回填。
 
-### D-009：聊天渠道范围
+优先复用 CC Switch 可独立引用的核心模块。若许可证、依赖或架构不允许嵌入，则：
 
-第一期是否同时支持：
+- 在 Sahayi 内实现等价核心能力；
+- 通过官方 `ccswitch://` 深链接作为兼容回退；
+- 不直接写 `cc-switch.db` 或其他私有数据库；
+- 不要求用户额外安装 CC Switch 才能使用 Sahayi 的主要模型管理能力。
 
-```text
-QQ / 微信 / 企业微信 / 飞书 / Telegram
-```
+### D-009：聊天渠道
 
-推荐：先做一个 Channel Adapter 和一个渠道 PoC，再批量复制；不建议第一期五个平台同时上线。
+目标范围是全部常见渠道，不以只支持一个平台作为最终目标：
+
+- QQ；
+- 微信；
+- 企业微信；
+- 飞书；
+- Telegram；
+- 其他常见 Bot/机器人平台。
+
+原则：
+
+- 参考成熟 Bot、Channel Adapter 和开源实现；
+- 优先复用成熟协议和机器人框架；
+- 不重复造底层消息平台轮子；
+- Sahayi 只负责账号绑定、权限、Session/Task 映射、审批和审计；
+- 高风险操作必须跳转到安全审批界面，不能只靠聊天文字确认。
 
 ### D-010：GitHub 和 Cloudflare 写权限
 
-```text
-A. 第一阶段只读
-B. 写入必须审批
-C. 默认允许工作区范围内写入
-```
-
-推荐：A → B 分阶段。任何部署、push、PR、merge、密钥和删除动作不允许默认无审批。
-
-### D-011：平台与管理客户端的边界
-
-是否确认：
+GitHub、Cloudflare 等写权限可控制，采用权限模式和范围策略：
 
 ```text
-服务器负责组织、用户、模型、计费、策略、事件和索引；
-Manager Client 负责本地 Agent 管理、工作区、终端和执行；
-手机/平板/PC 是用户管理端，不等于某一种 Manager Client。
+Always Ask
+Accept Edits
+Plan
+自动
+Don't Ask
+Bypass Permissions
+Full Access
 ```
 
-推荐：确认。
+权限模式必须结合：
+
+- Organization；
+- User；
+- API Key；
+- Manager Client；
+- Agent；
+- Workspace；
+- Session；
+- GitHub Repository；
+- Cloudflare Account/Project。
+
+规则：
+
+- `Plan` 只读和规划；
+- `Accept Edits` 允许受限工作区编辑；
+- `Always Ask` 对高风险动作逐次审批；
+- `自动` 由组织/Workspace 策略判断；
+- `Don't Ask` 不代表绕过硬性拒绝；
+- `Bypass Permissions` 和 `Full Access` 默认隐藏或禁用；
+- push、PR、merge、部署、密钥修改、删除等操作可独立控制；
+- 所有模式切换和写操作必须审计。
+
+### D-011：平台与 Manager Client 的边界
+
+修正定义：
+
+手机、平板、PC、Web 都是 Manager Client，不再单独称为“用户管理端”。
+
+一个 Manager Client 可以：
+
+1. 直接充当 Agent，提供基本对话、CLI/聊天模式和任务入口；
+2. 管理本机 Agent，例如 Codex、Claude Code、CodeBuddy；
+3. 管理远程设备上的 Agent；
+4. 管理其他 Manager Client，例如 Sahayi、Kettu、Ovis、Orca；
+5. 通过服务器访问组织、用户、模型、计费、权限、工作区和审计。
+
+服务器仍然负责：
+
+- Organization/User/Role/OIDC；
+- Provider/Model/Usage/Billing；
+- 策略和权限；
+- Node/Manager Client/Runtime 注册；
+- Session/Task/Approval/Event；
+- Relay、推送、渠道和审计。
+
+Manager Client 负责：
+
+- 本机/远程管理操作；
+- Agent 和会话；
+- 工作区、终端和产物；
+- 直接对话和 CLI/聊天模式；
+- 其他 Manager Client 的连接和控制；
+- 本地 Connector。
 
 ### D-012：组织与用户计费
 
-```text
-A. 只做组织级额度
-B. 组织 + 用户额度
-C. 组织 + 用户 + Workspace + Agent/Model 细粒度预算
-```
+采用 C：细粒度预算和成本控制。
 
-推荐：先 B，协议预留 C。
-
-## 3. 重要的撤销条件
-
-以下情况出现时必须暂停扩展范围并重新评审：
-
-- 第三方没有稳定公开接口，只能逆向；
-- 许可证边界不允许分发 Connector；
-- E2EE 与云端审计需求冲突但没有组织策略；
-- NSGo 终端/编辑器跨平台体验无法达到验收；
-- Connector 能力无法保持幂等和事件顺序；
-- 任何写操作无法提供审批、审计和回滚；
-- 统一 UI 导致真实能力差异被隐藏；
-- 为兼容第三方而需要复制其主体源码；
-- 服务器和 Node 的权限边界无法双重校验。
-
-## 4. 用户确认格式
-
-可以直接回复：
+参考 sub2api 的组织、用户、Provider、API Key、模型、倍率和用量管理，新增 Workspace 和 Session 层：
 
 ```text
-D-001：保留 Sahayi 作为工作名
-D-002：确认
-D-003：C
-D-004：A
-D-005：A
-D-006：B
-D-007：B
-D-008：B
-D-009：先做企业微信
-D-010：A → B
-D-011：确认
-D-012：B
+Organization
+  → User
+    → API Key
+      → Provider / Model
+        → Workspace
+          → Session
 ```
 
-也可以只指出需要修改的条目。
+每层支持：
+
+- 额度/预算；
+- 倍率；
+- 请求次数；
+- Token；
+- 并发数；
+- 单次任务成本上限；
+- 时间窗口；
+- 允许的 Provider/Model；
+- 超额后的拒绝、降级或审批。
+
+会话发起前参考 Kettu 的成本提示设计，展示：
+
+- 当前模型和 Provider；
+- 预计输入/输出 Token；
+- 预计成本区间；
+- Organization/User/API Key/Workspace/Session 剩余预算；
+- 可能触发的模型降级、审批或拒绝。
+
+## 2. 仍需技术确认但不改变产品方向的事项
+
+这些不是重新决策，而是执行前的技术验证：
+
+1. Magpie 核心模块的可嵌入边界、许可证和依赖；
+2. CC Switch 核心模块的可嵌入边界、许可证和依赖；
+3. Kettu Plugin API 可覆盖的会话、审批和网络能力；
+4. Ovis/Orca 当前版本的公开 SDK/CLI 稳定性；
+5. QQ、微信、企业微信、飞书、Telegram 的成熟 Bot Adapter 选择；
+6. NSGo 当前版本对终端、编辑器、Diff、推送和后台恢复的实际支持；
+7. Workers 和 Go Server 的能力差异矩阵；
+8. E2EE 与组织审计、云端搜索、计费明细之间的取舍；
+9. GitHub/Cloudflare 最小权限和审批策略；
+10. 组织/用户/API Key/模型/Workspace/Session 预算的计费落库方案。
+
+## 3. 执行闸门
+
+下一阶段可以开始，但必须遵守：
+
+- 先建立 Runtime/Manager Client/Capability/Event/Approval/Cost 契约；
+- 先实现 NSGo Sahayi Manager Client Shell；
+- Kettu Connector 作为第一优先级外部 Connector；
+- Magpie 和 CC Switch 先做核心复用评估，再决定嵌入方式；
+- 不修改 Kettu/Orca 源码；
+- 不把第三方私有数据库或私有 Relay 当成正式协议；
+- 任何 GitHub/Cloudflare 写操作都必须受权限模式控制；
+- 每阶段完成可运行验收后再扩大范围。

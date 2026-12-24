@@ -1,6 +1,6 @@
 # 安全、隐私与运维方案
 
-> 状态：待确认
+> 状态：产品方向已确认，技术细节按执行前评审
 >
 > 本文是设计基线，不等同于已经完成安全审计。
 
@@ -8,7 +8,7 @@
 
 ```text
 用户设备
-├── 手机/平板/PC 用户管理端
+├── 手机/平板/PC/Web Manager Client
 ├── Sahayi/Kettu/Ovis/Orca 管理客户端
 ├── Agent 进程
 ├── 工作区文件
@@ -97,7 +97,7 @@ workspace_scope
 
 可单独撤销：
 
-- 用户管理端设备；
+- Manager Client 设备；
 - Sahayi 客户端；
 - Kettu/Ovis/Orca Connector；
 - Agent Connector；
@@ -111,7 +111,7 @@ workspace_scope
 默认使用端到端加密，服务器只转发和保存必要密文。
 
 ```text
-用户管理端 ⇄ 服务器 Relay ⇄ Manager Client ⇄ Agent
+Manager Client ⇄ 服务器 Relay ⇄ Manager Client/Node ⇄ Agent
        \\__________ 应用层加密帧 __________//
 ```
 
@@ -125,7 +125,26 @@ workspace_scope
 - 审批上下文中的敏感信息；
 - Artifact 内容。
 
-### 4.2 云端可读模式
+### 4.2 隐私模式可配置
+
+默认使用端到端加密，但隐私模式不是不可修改的固定开关。组织管理员可以允许或强制模式，用户可以在组织允许的范围内切换：
+
+```text
+E2EE                服务器只转发/保存密文
+Cloud Readable      服务器可以读取会话/事件，用于搜索、审计、摘要和成本分析
+Hybrid              会话默认 E2EE，用户明确选择的工作区或 Session 可读
+```
+
+模式切换必须：
+
+- 明确显示影响范围；
+- 记录审计；
+- 需要组织/用户相应权限；
+- 不自动解密历史数据；
+- 支持回退，但不能承诺已被读取的明文在服务器上自动消失；
+- 在成本预览和外部渠道中显示当前隐私模式。
+
+### 4.3 云端可读模式
 
 用户/组织可以主动开启云端可读模式，用于：
 
@@ -186,7 +205,30 @@ Agent 策略
 
 下层不能绕过上层拒绝。
 
-### 6.2 Approval Policy
+权限模式必须在服务器策略之上生效，前端不能通过切换模式绕过服务器拒绝。
+
+### 6.2 权限模式
+
+```text
+Always Ask
+Accept Edits
+Plan
+自动
+Don't Ask
+Bypass Permissions
+Full Access
+```
+
+规则：
+
+- `Always Ask`、`Accept Edits`、`Plan`、`自动`、`Don't Ask` 是普通策略选项；
+- `Bypass Permissions` 和 `Full Access` 是高风险选项，默认隐藏或禁用；
+- 组织管理员可以禁止或限制模式；
+- 每个 Session 记录有效权限模式、来源和变更历史；
+- 聊天渠道不能默认授予 `Full Access`；
+- 高风险模式必须显示范围、预算、隐私模式和审计提示。
+
+### 6.3 Approval Policy
 
 ```text
 deny_all
@@ -220,6 +262,32 @@ admin_only
 - 已处理审批不可重复执行；
 - 聊天渠道只发送安全审批链接或受限卡片；
 - 高风险操作必须可查看完整上下文。
+
+### 6.4 预算和成本控制
+
+预算必须支持以下层级：
+
+```text
+Organization → User → API Key → Model → Workspace → Session
+```
+
+每层可设置：
+
+- 金额上限；
+- Token 上限；
+- 请求次数；
+- 并发数；
+- 时间窗口；
+- 单次任务上限；
+- 超额后的拒绝、降级或审批策略。
+
+成本预览至少显示：
+
+- 当前 Provider/Model；
+- 预计 Token 或请求量；
+- 预计成本区间；
+- 当前 Session/Workspace/User/API Key/Organization 剩余预算；
+- 可能触发的模型降级、审批或拒绝。
 
 ## 7. 插件、Skill、MCP 安全
 

@@ -1,28 +1,28 @@
 # 系统架构：Sahayi Control Plane 与多管理客户端
 
-> 状态：待确认
+> 状态：产品方向已确认，技术细节按执行前评审
 >
 > 目标：让 Sahayi、Kettu、Ovis、Orca 作为同级 Agent 管理客户端接入同一个云端控制面，同时支持每个管理客户端下挂多个 Agent 和会话。
 
 ## 1. 架构原则
 
-1. **控制面与执行面分离**：服务器管理身份、策略、状态和事件；本地 Agent 或管理客户端执行实际命令。
-2. **管理客户端同级**：Sahayi、Kettu、Ovis、Orca 都实现同一套管理能力的子集，通过 Capability 协商，不为某个客户端设计特殊的核心领域模型。
-3. **Agent 不等于管理客户端**：Codex、Claude Code、CodeBuddy 等是实际执行进程；Kettu/Ovis/Orca/Sahayi 是管理它们的上层运行时。
-4. **服务器不依赖单一部署形态**：Cloudflare Workers + Durable Objects/D1/R2 与 Go Server/Relay 实现同一领域协议，支持托管和自托管。
+1. **控制面与执行面分离**：服务器管理身份、策略、状态和事件；Manager Client 执行本地/远程管理动作，也可以直接作为基本 Agent 入口。
+2. **管理客户端同级**：Sahayi、Kettu、Ovis、Orca 都是 Manager Client，能力可以有差异，必须用 Capability 协商和兼容等级展示。
+3. **Agent 不等于管理客户端**：Codex、Claude Code、CodeBuddy 等是实际执行进程；Manager Client 管理这些 Agent，也可以管理其他 Manager Client。
+4. **Workers 和 Go Server 是分开的部署形态**：一次部署选择 Cloudflare Workers 或 Go Server/Relay，不要求两者同时上线；二者共享领域协议，但允许 Worker 缺少 Go 的本地终端、进程和系统能力。
 5. **不改第三方源码**：通过插件、SDK、CLI、OpenRPC、ACP、公开 HTTP/WS 或官方深链接接入。
 6. **能力驱动 UI**：客户端能力、版本、权限、网络状态决定可见操作。
 7. **事件优先**：所有长任务、审批、流式输出和重连都基于可持久化事件和序列号。
 8. **最小权限**：控制权限、文件权限、终端权限、组织权限和渠道权限分离。
-9. **默认隐私保护**：默认端到端加密；云端可读能力显式开启。
-10. **禁止重复造轮子**：已有成熟项目能力优先通过 Connector 调用，平台只补统一控制面和缺口。
+9. **隐私模式可配置**：默认使用 E2EE，但组织/用户可以切换云端可读模式；模式变更必须有权限和审计。
+10. **禁止重复造轮子**：已有成熟项目能力优先通过 Connector 或可嵌入核心复用，平台只补统一控制面和缺口。
 
 ## 2. 逻辑分层
 
 ```text
 ┌───────────────────────────────────────────────────────────┐
-│ User Management Clients                                   │
-│ NSGo Web / NSGo Desktop / NSGo Mobile / external clients  │
+│ Manager Clients                                             │
+│ NSGo Web/Desktop/Mobile + direct Agent mode + external     │
 └───────────────────────────────┬───────────────────────────┘
                                 │ HTTPS / WSS / Push
 ┌───────────────────────────────▼───────────────────────────┐
@@ -87,6 +87,18 @@ Go Server 和 Workers 共享：
 
 不要求两个实现的内部数据库或框架完全一致。
 
+### 3.3 部署选择
+
+Workers 和 Go Server/Relay 是两种可替代的服务器部署形态，不要求同时部署：
+
+```text
+托管模式：Cloudflare Workers + D1/DO/R2
+自托管模式：Go Server + Go Relay + PostgreSQL/S3
+混合接入：客户端按组织配置连接其中一种服务器
+```
+
+部署差异必须通过 `server_capabilities` 对外声明。Go Server 可以提供本地进程、终端、文件和系统级能力；Worker 不能直接访问用户机器，因此缺少这类能力时必须显示为 `unsupported` 或由 Node 补齐，不能伪装成同等支持。
+
 ## 4. 领域上下文
 
 ### 4.1 Identity Context
@@ -133,7 +145,11 @@ Go Server 和 Workers 共享：
 - Usage；
 - Quota；
 - Billing；
-- Model Routing。
+- Model Routing；
+- Cost Preview；
+- Budget Policy；
+- Coordinator/Worker Routing；
+- Organization/User/API Key/Workspace/Session limits。
 
 ### 4.5 Ecosystem Context
 

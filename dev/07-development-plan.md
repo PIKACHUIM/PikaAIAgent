@@ -1,6 +1,6 @@
-# 开发计划：管理平台优先，NSGo App 后续
+# 开发计划：管理平台优先，NSGo Manager Client 立即切换
 
-> 状态：待确认
+> 状态：产品方向已确认，技术细节按本文执行前再评审
 >
 > 计划以可运行验收为结束条件，不以“代码写完”为结束条件。
 
@@ -9,54 +9,60 @@
 ```text
 阶段 0：需求和协议锁定
 阶段 1：服务器 Control Plane
-阶段 2：四类 Manager Client 兼容基础
-阶段 3：NSGo 管理平台 Web
-阶段 4：本地 Node 和 P0 Agent Connector
-阶段 5：第三方 Connector 和生态集成
+阶段 2：NSGo Manager Client 立即切换（Web/桌面/移动共享代码）
+阶段 3：四类 Manager Client 兼容基础
+阶段 4：Kettu 优先 + 自建 Agent Connector
+阶段 5：Ovis/Orca/Herdr 与生态集成
 阶段 6：多 Agent 编排和渠道
-阶段 7：NSGo 桌面/移动端
-阶段 8：生产化和旧客户端迁移
+阶段 7：NSGo 全平台能力补齐
+阶段 8：生产化、能力补齐和旧客户端退场
 ```
 
 核心原则：
 
 - 先稳定管理平台领域模型和协议；
+- NSGo Manager Client 立即切换，不再把 React/Tauri 作为后续主线；
 - 先让四个兼容管理客户端有统一对象和状态；
-- 先做管理平台，不先做完整本地 App；
+- Kettu Connector 优先，但 Ovis、Orca、Sahayi 必须并行保留兼容契约；
+- Workers 和 Go Server 是可替代部署形态，分别验证能力，不要求同时部署；
 - 不修改 Kettu/Orca 源码；
 - 每阶段可以独立验证和回滚；
-- 现有 React/Tauri 暂时保留。
+- 现有 React/Tauri 只作为迁移期间回退版本。
 
 ## 2. 阶段 0：需求和协议锁定
 
 ### 目标
 
-将本文档集中的待确认项变成明确决策。
+将用户已经确认的产品方向固化为实现约束，并把仍需技术审查的内容单独列出。
 
-### 工作项
+### 已确认
 
-- 确认 `Sahayi` 是否继续作为内部工作名；
-- 确认四类 Manager Client 的同级兼容定义；
-- 确认托管、自托管和混合部署优先级；
-- 确认 E2EE 默认模式；
-- 确认组织/用户/计费模型；
-- 确认 P0/P1 Connector 顺序；
-- 确认第一阶段是否使用 NSGo Web PoC；
-- 确认第三方代码和参考仓库边界。
+- 正式名称：`Sahayi`；
+- 手机/平板/PC/Web 都是 Manager Client；
+- Manager Client 可以直接对话、运行 CLI/聊天模式、管理 Agent，也可以管理其他 Manager Client；
+- Workers 和 Go Server 是分开部署的可替代形态；
+- 默认 E2EE，但组织/用户可以修改隐私模式；
+- Kettu Connector 优先，同时保留 Ovis/Orca/Sahayi 兼容；
+- NSGo 立即切换为主客户端技术；
+- Magpie 优先完整集成/复用核心能力；
+- CC Switch 优先直接复用核心功能，受许可证/架构限制时再用官方 Connector/深链接；
+- 常见聊天渠道全部纳入目标范围，优先复用成熟 Bot/Adapter 生态；
+- GitHub/Cloudflare 写权限按权限模式、组织/用户/Workspace/Session 策略控制；
+- 计费和成本控制细化到组织、用户、API Key、模型、Workspace、Session。
 
-### 产物
+### 阶段 0 产物
 
 ```text
 dev/01-product-requirements.md
- dev/02-system-architecture.md
- dev/03-manager-client-compatibility.md
- dev/08-decisions-open-questions.md
- requirements-lock.md
+dev/02-system-architecture.md
+dev/03-manager-client-compatibility.md
+dev/08-decisions-open-questions.md
+requirements-lock.md
 ```
 
 ### 验收
 
-用户对 `dev/08-decisions-open-questions.md` 中的阻塞决策给出确认或明确选择。
+产品方向已经确认；后续只对实现细节、许可证、第三方 API 稳定性和跨平台能力做技术评审，不重新推翻上述结构，除非发现安全、许可证或不可实现性阻塞。
 
 ## 3. 阶段 1：服务器 Control Plane
 
@@ -87,11 +93,49 @@ Session/Task/Approval 状态迁移有测试
 组织权限不能越界
 ```
 
-## 4. 阶段 2：四类 Manager Client 兼容基础
+## 4. 阶段 2：NSGo Manager Client 立即切换
 
 ### 目标
 
-将 Sahayi、Kettu、Ovis、Orca 作为同级对象注册到云端。
+用 NSGo 立即实现 Sahayi 的主 Manager Client，Web、桌面、平板和手机共享同一套 Go 领域逻辑、主题、语言、导航和 API 客户端。现有 React/Tauri 只作为迁移期回退，不再继续扩展为主线。
+
+### 工作项
+
+1. 验证 Go `1.27.5+` 和锁定的 NSGo 版本；
+2. 创建独立 Go 模块 `apps/console-nsgo`；
+3. 登录和 OIDC 回调页面；
+4. Manager Client Shell 和右上角图标工具栏；
+5. 五组一级导航；
+6. 工作台、Agent、工作空间、节点、工具；
+7. 本机/远程 Manager Client 切换；
+8. Sahayi 直接对话和 CLI/聊天模式入口；
+9. Agent/Session 列表；
+10. 设置、主题和语言；
+11. 事件流、审批卡和成本预览；
+12. Web/Windows/Android 最小构建和自动化测试。
+
+### 验收
+
+用户可以：
+
+```text
+登录
+查看组织/额度/预算
+看到本机和远程 Manager Client
+切换 Sahayi/Kettu/Ovis/Orca
+直接开始基本对话
+看到 Runtime/Agent/Session
+创建或恢复 Session
+看到实时事件和审批
+查看预计成本和当前权限模式
+切换主题和语言
+```
+
+## 5. 阶段 3：四类 Manager Client 兼容基础
+
+### 目标
+
+将 Sahayi、Kettu、Ovis、Orca 作为同级对象注册到云端，并允许任一 Manager Client 管理其他 Manager Client。
 
 ### 工作项
 
@@ -103,10 +147,11 @@ Session/Task/Approval 状态迁移有测试
 - 断线和重连；
 - 只读发现接口；
 - 兼容等级展示；
-- Kettu Plugin Bridge skeleton；
+- Kettu Plugin Bridge skeleton（优先）；
 - Ovis SDK Connector skeleton；
 - Orca CLI Connector skeleton；
-- Sahayi Node Connector skeleton。
+- Sahayi Node Connector skeleton；
+- Manager Client → Manager Client 管理关系和权限。
 
 ### 验收
 
@@ -119,56 +164,19 @@ Session/Task/Approval 状态迁移有测试
 - Connector 来源；
 - 兼容等级；
 - Capability；
-- 限制和错误原因。
+- 限制和错误原因；
+- 当前可被哪些 Manager Client 管理。
 
-## 5. 阶段 3：NSGo 管理平台 Web
+## 6. 阶段 4：Kettu 优先与自建 Agent Connector
 
-### 目标
+### 优先级
 
-用 NSGo Web 目标实现新的用户管理端最小版本。旧 React Web 仍作为回退。
-
-### 工作项
-
-1. 验证 Go `1.27.5+` 和锁定的 NSGo 版本；
-2. 创建独立 Go 模块 `apps/console-nsgo`；
-3. 登录和 OIDC 回调页面；
-4. 顶栏和右上角图标工具栏；
-5. 五组一级导航；
-6. 工作台；
-7. Agent/Session 列表；
-8. 节点/Manager Client/Runtime 列表；
-9. 设置、主题和语言；
-10. 事件流和审批卡；
-11. Web 构建和无头测试。
-
-### 不做
-
-- 不在此阶段删除 React/Tauri；
-- 不在此阶段实现所有终端和编辑器；
-- 不在此阶段接入所有第三方客户端；
-- 不在此阶段承诺移动端完整体验。
-
-### 验收
-
-用户可以：
-
-```text
-登录
-查看组织/额度
-看到四类 Manager Client
-看到 Runtime/Agent/Session
-创建或恢复一个 Session
-看到实时事件
-处理 Approval
-查看任务结果
-切换主题和语言
-```
-
-## 6. 阶段 4：本地 Node 和 P0 Agent Connector
+Kettu Connector 先实现可用闭环，同时不阻塞 Sahayi/Ovis/Orca 的兼容接口和后续 Connector。
 
 ### P0 Connector
 
 ```text
+Kettu Plugin Bridge
 Codex
 Claude Code
 CodeBuddy
@@ -198,7 +206,7 @@ Herdr Core
 启动 Node
 配对服务器
 发现 Codex/Claude Code/CodeBuddy/Herdr
-从 NSGo Web 选择 Agent
+从 NSGo Manager Client 选择 Agent
 创建/恢复 Session
 发送消息
 收到流式输出
@@ -235,9 +243,9 @@ Herdr Core
 
 验收：达到 Level 2；对不支持结构化聊天的 Agent 明确降级到终端。
 
-### 5.3 Kettu
+### 5.3 Kettu 扩展验证
 
-发布独立 Pika Connector Plugin：
+阶段 4 已发布独立 Pika Connector Plugin 的基础闭环；本阶段继续补齐：
 
 - sessions list/read/start/send/stop；
 - output/turn events；
@@ -249,14 +257,30 @@ Herdr Core
 
 ### 5.4 Magpie
 
-- `/api/hello` 发现；
-- `/v1/models` 模型同步；
-- 路由组识别；
-- 本地调用验证；
-- 不读取或写入密钥文件；
-- Coordinator/Worker 可使用 Magpie 路由组。
+优先完整复用/集成 Magpie 核心能力：
+
+- Provider、订阅和模型目录；
+- 路由组、额度耗尽切换和意图路由；
+- 本地 Gateway 和协议转换；
+- 用量和路由决策；
+- Coordinator/Worker 使用 Magpie 路由组；
+- 若核心不能嵌入，再实现 `/api/hello`、`/v1/models` 和本地 Connector；
+- 不读取或写入未公开的密钥文件。
 
 ### 5.5 CC Switch
+
+优先直接复用 CC Switch 核心功能：
+
+- Provider；
+- MCP；
+- Skill；
+- Prompt；
+- Agent 配置切换；
+- Local Routing 和故障转移；
+- 配置回填；
+- 成本/用量可见性。
+
+如果许可证或架构不允许嵌入，回退到：
 
 - Provider 深链接；
 - MCP 深链接；
@@ -290,7 +314,7 @@ Herdr Core
 - 失败重试和降级；
 - 定时任务；
 - GitHub Webhook；
-- QQ/微信/企业微信/飞书/TG Channel Adapter；
+- QQ/微信/企业微信/飞书/Telegram 及常见渠道的复用型 Channel Adapter；
 - 推送和审批链接；
 - Artifact 市场和工作流。
 
@@ -308,7 +332,7 @@ Coordinator 分析目标
 → 通过手机或聊天渠道请求审批
 ```
 
-## 9. 阶段 7：NSGo 桌面和移动端
+## 9. 阶段 7：NSGo 全平台能力补齐
 
 ### 目标平台
 
@@ -346,7 +370,7 @@ Coordinator 分析目标
 - 最小窗口/手机尺寸；
 - 200% 缩放/读屏或平台等价检查。
 
-## 10. 阶段 8：生产化和旧客户端迁移
+## 10. 阶段 8：生产化、能力补齐和旧客户端退场
 
 ### 工作项
 
@@ -420,4 +444,4 @@ API/事件变更
 11. 建立主题和 i18n Token；
 12. 建立 Sahayi Node Connector 接口；
 13. 先接本地 Runtime 和 Herdr；
-14. 通过 MVP 验收后再进入 Orca/Ovis/Kettu。
+14. 通过 MVP 验收后继续补齐 Ovis/Orca，并扩展 Kettu、Magpie、CC Switch 和聊天渠道能力。
