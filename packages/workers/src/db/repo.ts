@@ -164,6 +164,7 @@ export class Repo {
 			user_id: string;
 			title?: string;
 			starred?: number;
+			workspace_id?: string | null;
 		}): Promise<Conversation> => {
 			const ts = now();
 			return this.db
@@ -171,6 +172,7 @@ export class Repo {
 				.values({
 					id: uid("conv"),
 					user_id: data.user_id,
+					workspace_id: data.workspace_id ?? null,
 					title: data.title ?? "",
 					starred: data.starred ?? 0,
 					created_at: ts,
@@ -477,6 +479,11 @@ export class Repo {
 				.executeTakeFirstOrThrow();
 		},
 
+		findQuota: async (id: string) =>
+			this.db.selectFrom("api_keys")
+				.select(["user_id", "status", "expires_at", "quota_micros"])
+				.where("id", "=", id).executeTakeFirst(),
+
 		findByHash: async (hash: string): Promise<ApiKey | null> =>
 			(await this.db
 				.selectFrom("api_keys")
@@ -514,6 +521,17 @@ export class Repo {
 		delete: async (id: string): Promise<void> => {
 			await this.db.deleteFrom("api_keys").where("id", "=", id).execute();
 		},
+	};
+
+	/* ------------------------------ 预算 ------------------------------ */
+
+	budgetLimits = {
+		list: async () => this.db.selectFrom("budget_limits").selectAll().orderBy("scope").orderBy("subject_id").execute(),
+		upsert: async (data: Omit<import("./types").BudgetLimit, "updated_at">): Promise<import("./types").BudgetLimit> => {
+			const row = { ...data, updated_at: now() };
+			return this.db.insertInto("budget_limits").values(row).onConflict((oc) => oc.column("id").doUpdateSet(row)).returningAll().executeTakeFirstOrThrow();
+		},
+		delete: async (id: string): Promise<void> => { await this.db.deleteFrom("budget_limits").where("id", "=", id).execute(); },
 	};
 
 	/* ---------------------------- 渠道 / 模型 ---------------------------- */

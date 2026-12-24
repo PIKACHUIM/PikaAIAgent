@@ -8,12 +8,12 @@ import type { HonoApp } from "../types/hono";
 import { requireAuth, repo } from "../middleware/auth";
 import { badRequest, notFound } from "../lib/api-error";
 import {
-	assertCanSpend,
 	chargeUsage,
 	computeCostMicros,
 	estimateTokens,
 	getRateMultiplier,
 } from "../services/billing";
+import { releaseBudget, reserveChatBudget, reserveFixedBudget } from "../services/budget";
 import {
 	callUpstreamWithFailover,
 	resolveUpstream,
@@ -80,8 +80,7 @@ gatewayRoutes.post("/chat/completions", async (c) => {
 		throw badRequest("缺少 messages 参数");
 	}
 
-	await assertCanSpend(c.env, user);
-	const multiplier = await getRateMultiplier(c.env, user);
+	const baseMultiplier = await getRateMultiplier(c.env, user);
 	const apiKeyId = c.get("apiKeyId");
 
 	const promptText = body.messages
@@ -92,22 +91,45 @@ gatewayRoutes.post("/chat/completions", async (c) => {
 		)
 		.join("\n");
 	const estimatedPrompt = estimateTokens(promptText);
+	const r = repo(c.env);
+	const modelInfo = await r.models.findByName(body.model);
+	if (!modelInfo) throw notFound("模型不存在");
+	const requestId = c.get("requestId");
+	const budget = await reserveChatBudget(c.env, {
+		requestId,
+		user,
+		model: modelInfo,
+		message: promptText,
+		maxOutputTokens: body.max_tokens,
+		apiKeyId,
+		baseMultiplier,
+	});
 
 	const start = Date.now();
-	const { res: upstreamRes, attempt: upstream } =
-		await callUpstreamWithFailover(c.env, body.model, {
+	let upstreamResult: Awaited<ReturnType<typeof callUpstreamWithFailover>>;
+	try {
+		upstreamResult = await callUpstreamWithFailover(c.env, body.model, {
 			path: "/chat/completions",
 			body: {
 				...body,
 				model: body.model,
+				max_tokens: budget.maxOutputTokens,
 				stream: Boolean(body.stream),
 			},
 			signal: c.req.raw.signal,
 		});
-
-	if (!upstreamRes.ok) throw await toUpstreamError(upstreamRes, "对话");
+	} catch (error) {
+		await releaseBudget(c.env, requestId);
+		throw error;
+	}
+	const { res: upstreamRes, attempt: upstream } = upstreamResult;
+	if (!upstreamRes.ok) {
+		await releaseBudget(c.env, requestId);
+		throw await toUpstreamError(upstreamRes, "对话");
+	}
 
 	if (!body.stream) {
+		try {
 		const data = (await upstreamRes.json()) as {
 			usage?: { prompt_tokens?: number; completion_tokens?: number };
 			choices?: Array<{ message?: { content?: string } }>;
@@ -116,12 +138,13 @@ gatewayRoutes.post("/chat/completions", async (c) => {
 		const completionTokens =
 			data.usage?.completion_tokens ??
 			estimateTokens(data.choices?.[0]?.message?.content ?? "");
-		const cost = computeCostMicros(upstream.model, multiplier, {
+		const cost = computeCostMicros(upstream.model, budget.rateMultiplier, {
 			promptTokens,
 			completionTokens,
 		});
 		await chargeUsage(c.env, user, {
-			requestId: c.get("requestId"),
+			requestId,
+			budgetRequestId: requestId,
 			model: upstream.model,
 			channelId: upstream.channel.id,
 			promptTokens,
@@ -131,13 +154,20 @@ gatewayRoutes.post("/chat/completions", async (c) => {
 			requestDurationMs: Date.now() - start,
 		});
 		return c.json(data);
+		} catch (error) {
+			await releaseBudget(c.env, requestId);
+			throw error;
+		}
 	}
 
 	const model = upstream.model;
 	const channelId = upstream.channel.id;
 	const env = c.env;
 	const reader = upstreamRes.body?.getReader();
-	if (!reader) throw new Error("上游未返回流");
+	if (!reader) {
+		await releaseBudget(env, requestId);
+		throw new Error("上游未返回流");
+	}
 
 	const decoder = new TextDecoder();
 	let buffer = "";
@@ -147,9 +177,19 @@ gatewayRoutes.post("/chat/completions", async (c) => {
 
 	const stream = new ReadableStream<Uint8Array>({
 		async pull(controller) {
-			const { done, value } = await reader.read();
+			let chunk: ReadableStreamReadResult<Uint8Array>;
+			try {
+				chunk = await reader.read();
+			} catch (error) {
+				await releaseBudget(env, requestId);
+				throw error;
+			}
+			const { done, value } = chunk;
 			if (cancelled) return;
-			if (done) throw new Error("上游流缺少 [DONE] 结束事件");
+			if (done) {
+				await releaseBudget(env, requestId);
+				throw new Error("上游流缺少 [DONE] 结束事件");
+			}
 			buffer += decoder.decode(value, { stream: true });
 			const lines = buffer.split("\n");
 			buffer = lines.pop() ?? "";
@@ -161,12 +201,13 @@ gatewayRoutes.post("/chat/completions", async (c) => {
 					const promptTokens = usageTokens.prompt ?? estimatedPrompt;
 					const completionTokens =
 						usageTokens.completion ?? estimateTokens(completionText);
-					const cost = computeCostMicros(model, multiplier, {
+					const cost = computeCostMicros(model, budget.rateMultiplier, {
 						promptTokens,
 						completionTokens,
 					});
 					await chargeUsage(env, user, {
-						requestId: c.get("requestId"),
+						requestId,
+						budgetRequestId: requestId,
 						model,
 						channelId,
 						promptTokens,
@@ -201,9 +242,13 @@ gatewayRoutes.post("/chat/completions", async (c) => {
 			}
 			controller.enqueue(value);
 		},
-		cancel(reason) {
+		async cancel(reason) {
 			cancelled = true;
-			return reader.cancel(reason);
+			try {
+				await reader.cancel(reason);
+			} finally {
+				await releaseBudget(env, requestId);
+			}
 		},
 	});
 
@@ -230,34 +275,24 @@ gatewayRoutes.post("/images/generations", async (c) => {
 	if (!body.prompt) throw badRequest("缺少 prompt 参数");
 	const modelName = body.model ?? "gpt-image-1";
 
-	await assertCanSpend(c.env, user);
 	await assertCapability(c.env, modelName, "image");
 	const upstream = await resolveUpstream(c.env, modelName);
-	const multiplier = await getRateMultiplier(c.env, user);
-
-	const result = await generateImages(c.env, user, {
-		model: modelName,
-		prompt: body.prompt,
-		n: body.n,
-		size: body.size,
+	const requestId = c.get("requestId");
+	const budget = await reserveFixedBudget(c.env, {
+		requestId, user, model: upstream.model, promptTokens: 0, maxOutputTokens: 1,
+		capability: "image", apiKeyId: c.get("apiKeyId"), baseMultiplier: await getRateMultiplier(c.env, user),
 	});
-	const cost = computeCostMicros(
-		upstream.model,
-		multiplier,
-		{
-			promptTokens: 0,
-			completionTokens: 0,
-		},
-		true,
-	);
+	let result: Awaited<ReturnType<typeof generateImages>>;
+	try {
+		result = await generateImages(c.env, user, { model: modelName, prompt: body.prompt, n: body.n, size: body.size });
+	} catch (error) {
+		await releaseBudget(c.env, requestId);
+		throw error;
+	}
+	const cost = computeCostMicros(upstream.model, budget.rateMultiplier, { promptTokens: 0, completionTokens: 0 }, true);
 	await chargeUsage(c.env, user, {
-		requestId: c.get("requestId"),
-		model: upstream.model,
-		channelId: upstream.channel.id,
-		promptTokens: 0,
-		completionTokens: 0,
-		costMicros: cost,
-		apiKeyId: c.get("apiKeyId"),
+		requestId, budgetRequestId: requestId, model: upstream.model, channelId: upstream.channel.id,
+		promptTokens: 0, completionTokens: 0, costMicros: cost, apiKeyId: c.get("apiKeyId"),
 	});
 
 	return c.json({
@@ -282,34 +317,24 @@ gatewayRoutes.post("/videos/generations", async (c) => {
 	const modelName = body.model;
 	if (!modelName) throw badRequest("缺少 model 参数");
 
-	await assertCanSpend(c.env, user);
 	await assertCapability(c.env, modelName, "video");
 	const upstream = await resolveUpstream(c.env, modelName);
-	const multiplier = await getRateMultiplier(c.env, user);
-
-	const result = await generateVideo(c.env, user, {
-		model: modelName,
-		prompt: body.prompt,
-		duration: body.duration,
-		aspectRatio: body.aspect_ratio,
+	const requestId = c.get("requestId");
+	const budget = await reserveFixedBudget(c.env, {
+		requestId, user, model: upstream.model, promptTokens: 0, maxOutputTokens: 1,
+		capability: "video", apiKeyId: c.get("apiKeyId"), baseMultiplier: await getRateMultiplier(c.env, user),
 	});
-	const cost = computeCostMicros(
-		upstream.model,
-		multiplier,
-		{
-			promptTokens: 0,
-			completionTokens: 0,
-		},
-		true,
-	);
+	let result: Awaited<ReturnType<typeof generateVideo>>;
+	try {
+		result = await generateVideo(c.env, user, { model: modelName, prompt: body.prompt, duration: body.duration, aspectRatio: body.aspect_ratio });
+	} catch (error) {
+		await releaseBudget(c.env, requestId);
+		throw error;
+	}
+	const cost = computeCostMicros(upstream.model, budget.rateMultiplier, { promptTokens: 0, completionTokens: 0 }, true);
 	await chargeUsage(c.env, user, {
-		requestId: c.get("requestId"),
-		model: upstream.model,
-		channelId: upstream.channel.id,
-		promptTokens: 0,
-		completionTokens: 0,
-		costMicros: cost,
-		apiKeyId: c.get("apiKeyId"),
+		requestId, budgetRequestId: requestId, model: upstream.model, channelId: upstream.channel.id,
+		promptTokens: 0, completionTokens: 0, costMicros: cost, apiKeyId: c.get("apiKeyId"),
 	});
 
 	return c.json({

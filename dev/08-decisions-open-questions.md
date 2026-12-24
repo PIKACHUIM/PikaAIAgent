@@ -256,9 +256,17 @@ Organization
 - Organization/User/API Key/Workspace/Session 剩余预算；
 - 可能触发的模型降级、审批或拒绝。
 
-## 2. 仍需技术确认但不改变产品方向的事项
+## 2. 当前实现状态和仍需技术确认
 
-这些不是重新决策，而是执行前的技术验证：
+产品方向已锁定，但以下实现状态必须如实标注：
+
+- Manager 连接现已使用 X25519 握手和 AES-GCM 应用层会话帧；Kettu 本机插件另有 loopback secret；
+- 旧的文件/会话兼容帧仍可能是明文，不能把所有历史远程路径统称为 E2EE；
+- UI 会根据节点 Connector/协议能力显示真实的应用层加密状态；
+- Kettu v1 审批 ID 与会话 ID 无可靠关联，Sahayi 只提示回原管理器确认，不伪造允许/拒绝；
+- Workers 和 Go Server 的能力差异通过 capabilities 返回，不支持的功能不能伪装成功。
+
+以下不是重新决策，而是执行前的技术验证：
 
 1. Magpie 核心模块的可嵌入边界、许可证和依赖；
 2. CC Switch 核心模块的可嵌入边界、许可证和依赖；

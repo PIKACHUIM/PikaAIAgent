@@ -43,7 +43,11 @@ const DEFAULT_ORIGINS = [
 
 export const app = new Hono<HonoApp>();
 
-app.use("*", logger());
+// Hono 的默认日志包含整个查询串，不能记录 OIDC 回调的授权码和 state。
+const requestLogger = logger();
+app.use("*", (c, next) =>
+	/^\/api\/auth\/oidc(?:\/|$)/.test(c.req.path) ? next() : requestLogger(c, next),
+);
 
 app.use("*", async (c, next) => {
 	c.set("requestId", crypto.randomUUID());

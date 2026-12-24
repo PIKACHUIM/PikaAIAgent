@@ -50,6 +50,7 @@ export async function chargeUsage(
 		costMicros: number;
 		apiKeyId?: string | null;
 		requestDurationMs?: number | null;
+		budgetRequestId?: string | null;
 	},
 ): Promise<void> {
 	await settle(env, {
@@ -62,5 +63,6 @@ export async function chargeUsage(
 		costMicros: params.costMicros,
 		apiKeyId: params.apiKeyId ?? null,
 		duration: params.requestDurationMs ?? null,
+		budgetRequestId: params.budgetRequestId ?? null,
 	});
 }

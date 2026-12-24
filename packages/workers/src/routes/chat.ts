@@ -11,12 +11,12 @@ import { collectMcpTools } from "../services/mcp-client";
 import { createBuiltinTools } from "../services/builtin-tools";
 import { runToolChat } from "../services/tool-chat";
 import {
-	assertCanSpend,
 	chargeUsage,
 	computeCostMicros,
 	estimateTokens,
 	getRateMultiplier,
 } from "../services/billing";
+import { assertBudgetHold, releaseBudget, reserveChatBudget } from "../services/budget";
 
 export const chatRoutes = new Hono<HonoApp>();
 
@@ -102,6 +102,8 @@ interface ChatRequestBody {
 	conversation_id?: string;
 	message?: string;
 	model?: string;
+	workspace_id?: string;
+	max_output_tokens?: number;
 	files?: Array<{ url: string; mimeType?: string; fileName?: string }>;
 	tool_permission?: "read" | "write" | "all";
 }
@@ -114,9 +116,9 @@ chatRoutes.post("/completions", async (c) => {
 	const text = (body.message ?? "").trim();
 	if (!text) throw badRequest("消息不能为空");
 	if (!body.model) throw badRequest("缺少 model 参数");
-
-	await assertCanSpend(c.env, user);
-	const multiplier = await getRateMultiplier(c.env, user);
+	if (body.conversation_id != null && typeof body.conversation_id !== "string") throw badRequest("conversation_id 无效");
+	if (body.workspace_id != null && typeof body.workspace_id !== "string") throw badRequest("workspace_id 无效");
+	const baseMultiplier = await getRateMultiplier(c.env, user);
 
 	const r = repo(c.env);
 	let conv = body.conversation_id
@@ -124,12 +126,20 @@ chatRoutes.post("/completions", async (c) => {
 		: null;
 	if (body.conversation_id && !conv) throw notFound("会话不存在");
 	if (conv && conv.user_id !== user.id) throw forbidden();
+	if (body.workspace_id) {
+		const workspace = await r.workspaces.findById(body.workspace_id);
+		if (!workspace || workspace.user_id !== user.id) throw forbidden("工作区不属于当前用户");
+		if (conv?.workspace_id && conv.workspace_id !== body.workspace_id) throw forbidden("会话已绑定到其他工作区");
+	}
 
 	if (!conv) {
 		conv = await r.conversations.create({
 			user_id: user.id,
 			title: text.slice(0, 40),
+			workspace_id: body.workspace_id ?? null,
 		});
+	} else if (body.workspace_id && !conv.workspace_id) {
+		conv = await r.conversations.update(conv.id, { workspace_id: body.workspace_id });
 	}
 
 	const filesJson = body.files?.length ? JSON.stringify(body.files) : null;
@@ -181,15 +191,37 @@ chatRoutes.post("/completions", async (c) => {
 		createBuiltinTools(c.env, user),
 	]);
 	if (mcpTools.length > 0 || builtinTools.length > 0) {
-		const result = await runToolChat(
-			c.env,
-			body.model,
-			upstreamMessages,
-			mcpTools,
-			3,
-			body.tool_permission ?? "write",
-			builtinTools,
-		);
+		const modelInfo = await r.models.findByName(body.model);
+		if (!modelInfo) throw notFound("模型不存在");
+		const requestId = c.get("requestId");
+		const budget = await reserveChatBudget(c.env, {
+			requestId,
+			user,
+			model: modelInfo,
+			message: upstreamMessages.map((message) => message.content).join("\n"),
+			maxOutputTokens: body.max_output_tokens,
+			apiKeyId: c.get("apiKeyId"),
+			workspaceId: conv.workspace_id ?? null,
+			sessionId: conv.id,
+			baseMultiplier,
+			rounds: 3,
+		});
+		let result: Awaited<ReturnType<typeof runToolChat>>;
+		try {
+			result = await runToolChat(
+				c.env,
+				body.model,
+				upstreamMessages,
+				mcpTools,
+				3,
+				body.tool_permission ?? "write",
+				builtinTools,
+				{ maxOutputTokens: budget.maxOutputTokens / 3, beforeRound: () => assertBudgetHold(c.env, requestId, budget) },
+			);
+		} catch (error) {
+			await releaseBudget(c.env, requestId);
+			throw error;
+		}
 		const usageInfo = {
 			prompt_tokens: result.promptTokens,
 			completion_tokens: result.completionTokens,
@@ -203,23 +235,21 @@ chatRoutes.post("/completions", async (c) => {
 			usage: JSON.stringify(usageInfo),
 		});
 		await r.conversations.touch(conv.id);
-		const modelInfo = await r.models.findByName(body.model);
-		let cost = 0;
-		if (modelInfo) {
-			cost = computeCostMicros(modelInfo, multiplier, {
-				promptTokens: result.promptTokens,
-				completionTokens: result.completionTokens,
-			});
-			await chargeUsage(c.env, user, {
-				model: modelInfo,
-				channelId: modelInfo.channel_id,
-				promptTokens: result.promptTokens,
-				completionTokens: result.completionTokens,
-				costMicros: cost,
-				apiKeyId: c.get("apiKeyId"),
-				requestDurationMs: Date.now() - start,
-			}).catch((err) => console.error("[Billing] 工具对话结算失败", err));
-		}
+		const cost = computeCostMicros(modelInfo, budget.rateMultiplier, {
+			promptTokens: result.promptTokens,
+			completionTokens: result.completionTokens,
+		});
+		await chargeUsage(c.env, user, {
+			requestId,
+			model: modelInfo,
+			channelId: modelInfo.channel_id,
+			promptTokens: result.promptTokens,
+			completionTokens: result.completionTokens,
+			costMicros: cost,
+			apiKeyId: c.get("apiKeyId"),
+			requestDurationMs: Date.now() - start,
+			budgetRequestId: requestId,
+		});
 		const encoder = new TextEncoder();
 		const payload = new ReadableStream<Uint8Array>({
 			start(controller) {
@@ -253,29 +283,53 @@ chatRoutes.post("/completions", async (c) => {
 		});
 	}
 
-	const { res: upstreamRes, attempt: upstream } = await callUpstreamWithFailover(
-		c.env,
-		body.model,
-		{
+	const modelInfo = await r.models.findByName(body.model);
+	if (!modelInfo) throw notFound("模型不存在");
+	const requestId = c.get("requestId");
+	const budget = await reserveChatBudget(c.env, {
+		requestId,
+		user,
+		model: modelInfo,
+		message: upstreamMessages.map((message) => message.content).join("\n"),
+		maxOutputTokens: body.max_output_tokens,
+		apiKeyId: c.get("apiKeyId"),
+		workspaceId: conv.workspace_id ?? null,
+		sessionId: conv.id,
+		baseMultiplier,
+	});
+	let upstream: Awaited<ReturnType<typeof callUpstreamWithFailover>>;
+	try {
+		upstream = await callUpstreamWithFailover(c.env, body.model, {
 			path: "/chat/completions",
 			body: {
 				model: body.model,
 				messages: upstreamMessages,
 				stream: true,
+				max_tokens: budget.maxOutputTokens,
 				stream_options: { include_usage: true },
 			},
 			signal: c.req.raw.signal,
-		},
-	);
-	if (!upstreamRes.ok) throw await toUpstreamError(upstreamRes, "对话");
+		});
+	} catch (error) {
+		await releaseBudget(c.env, requestId);
+		throw error;
+	}
+	const { res: upstreamRes, attempt: upstreamAttempt } = upstream;
+	if (!upstreamRes.ok) {
+		await releaseBudget(c.env, requestId);
+		throw await toUpstreamError(upstreamRes, "对话");
+	}
 
 	const conversationId = conv.id;
-	const model = upstream.model;
-	const channelId = upstream.channel.id;
+	const model = upstreamAttempt.model;
+	const channelId = upstreamAttempt.channel.id;
 	const apiKeyId = c.get("apiKeyId");
 	const env = c.env;
 	const reader = upstreamRes.body?.getReader();
-	if (!reader) throw new Error("上游未返回流");
+	if (!reader) {
+		await releaseBudget(env, requestId);
+		throw new Error("上游未返回流");
+	}
 
 	let assistantText = "";
 	let usage: { prompt?: number; completion?: number } = {};
@@ -303,19 +357,26 @@ chatRoutes.post("/completions", async (c) => {
 					}),
 				});
 				await r.conversations.touch(conversationId);
-				const cost = computeCostMicros(model, multiplier, {
+				const cost = computeCostMicros(model, budget.rateMultiplier, {
 					promptTokens,
 					completionTokens,
 				});
-				await chargeUsage(env, user, {
-					model,
-					channelId,
-					promptTokens,
-					completionTokens,
-					costMicros: cost,
-					apiKeyId,
-					requestDurationMs: Date.now() - start,
-				}).catch((err) => console.error("[Billing] 对话结算失败", err));
+				try {
+					await chargeUsage(env, user, {
+						requestId,
+						model,
+						channelId,
+						promptTokens,
+						completionTokens,
+						costMicros: cost,
+						apiKeyId,
+						requestDurationMs: Date.now() - start,
+						budgetRequestId: requestId,
+					});
+				} catch (error) {
+					await releaseBudget(env, requestId);
+					throw error;
+				}
 				controller.enqueue(
 					sseEncoder.encode(
 						`data: ${JSON.stringify({
@@ -364,8 +425,9 @@ chatRoutes.post("/completions", async (c) => {
 				}
 			}
 		},
-		cancel(reason) {
-			void reader.cancel(reason);
+		async cancel(reason) {
+			await reader.cancel(reason);
+			await releaseBudget(env, requestId);
 		},
 	});
 

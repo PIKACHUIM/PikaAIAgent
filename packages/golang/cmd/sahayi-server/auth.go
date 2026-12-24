@@ -32,6 +32,26 @@ func (u *publicUser) fields() []any {
 	return []any{&u.ID, &u.Email, &u.Username, &u.Avatar, &u.Role, &u.Status, &u.GroupID, &u.Balance, &u.Verified, &u.CreatedAt}
 }
 
+func (c *center) me(w http.ResponseWriter, r *http.Request, id string) {
+	var user publicUser
+	var multiplier float64
+	var subscriptions json.RawMessage
+	err := c.db.QueryRowContext(r.Context(), `SELECT `+userColumns+`,
+		CASE WHEN role='admin' THEN 1 ELSE COALESCE((SELECT rate_multiplier FROM groups WHERE id=users.group_id),1) END,
+		(SELECT COALESCE(json_agg(s ORDER BY expires_at DESC,id ASC),'[]'::json) FROM
+		 (SELECT id,plan_id,expires_at,remaining_quota_micros FROM subscriptions WHERE user_id=$1 AND expires_at>$2) s)
+		FROM users WHERE id=$1 AND status='active'`, id, time.Now().UTC().Format(dateFormat)).Scan(append(user.fields(), &multiplier, &subscriptions)...)
+	if errors.Is(err, sql.ErrNoRows) {
+		fail(w, 401, "unauthorized", "账号不可用")
+		return
+	}
+	if err != nil {
+		databaseFailure(w, err)
+		return
+	}
+	respond(w, 200, map[string]any{"user": user, "rate_multiplier": multiplier, "subscriptions": subscriptions})
+}
+
 func (c *center) signin(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Email    string `json:"email"`

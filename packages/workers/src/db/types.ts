@@ -21,6 +21,7 @@ export interface User {
 export interface Conversation {
 	id: string;
 	user_id: string;
+	workspace_id?: string | null;
 	title: string;
 	starred: number;
 	created_at: string;
@@ -406,7 +407,45 @@ export interface RemoteDevice {
 	revoked_at: string | null;
 }
 
+export interface BudgetLimit {
+	id: string;
+	scope: "organization" | "user" | "api_key" | "api_key_model" | "model" | "workspace" | "session";
+	subject_id: string;
+	model: string | null;
+	limit_micros: number | null;
+	max_request_micros: number | null;
+	max_requests: number | null;
+	max_tokens: number | null;
+	max_concurrency: number | null;
+	window_seconds: number | null;
+	rate_multiplier: number;
+	allowed_models: string | null;
+	allowed_providers: string | null;
+	revision: string;
+	updated_by: string;
+	updated_at: string;
+}
+
+export interface BudgetUsage {
+	request_id: string;
+	lease: string;
+	user_id: string;
+	api_key_id: string | null;
+	model: string;
+	workspace_id: string | null;
+	session_id: string | null;
+	cost_micros: number;
+	tokens: number;
+	at_ms: number;
+	expires_ms: number | null;
+	allowed: number;
+	funded: number;
+	valid_context: number;
+}
+
 export interface Database {
+	budget_limits: BudgetLimit;
+	budget_usage: BudgetUsage;
 	gateway_claims: { id: string; owner: string; expires_at: string };
 	remote_pairings: RemotePairing;
 	remote_devices: RemoteDevice;

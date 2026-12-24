@@ -20,18 +20,21 @@ import (
 
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
+	managerpkg "sahayiai/remote/manager"
 )
 
 type nodeConfig struct {
-	Server       string          `json:"server"`
-	DeviceID     string          `json:"device_id"`
-	Token        string          `json:"node_token"`
-	Workspaces   []string        `json:"-"`
-	AllowWrites  bool            `json:"-"`
-	Task         []string        `json:"-"`
-	AllowReplies bool            `json:"-"`
-	Chats        *chatManager    `json:"-"`
-	ConfigPolicy workspacePolicy `json:"-"`
+	Server         string                               `json:"server"`
+	DeviceID       string                               `json:"device_id"`
+	Token          string                               `json:"node_token"`
+	Workspaces     []string                             `json:"-"`
+	AllowWrites    bool                                 `json:"-"`
+	Task           []string                             `json:"-"`
+	AllowReplies   bool                                 `json:"-"`
+	Chats          *chatManager                         `json:"-"`
+	Manager        *kettuBridge                         `json:"-"`
+	ManagerCiphers map[string]*managerpkg.SessionCipher `json:"-"`
+	ConfigPolicy   workspacePolicy                      `json:"-"`
 }
 
 type runtimeInfo struct {
@@ -48,6 +51,7 @@ func serve(args []string) error {
 	allowWrites := flags.Bool("allow-writes", false, "允许远程保存授权工作区的文本文件")
 	allowReplies := flags.Bool("allow-replies", false, "允许向授权工作区的编码助手发送消息")
 	policyFile := flags.String("workspace-config-policy", "", `本机授权 JSON 文件：{"规范工作区绝对路径":{"MCP资源ID":"http://127.0.0.1:端口/mcp"}}，空映射仅允许文本配置`)
+	kettuSecretFile := flags.String("kettu-secret-file", "", "仅本机读取的 Kettu 插件配对密钥文件（权限必须为 0600）")
 	chats := newChatManager()
 	flags.Func("allow-runtime", "授权一个聊天运行时（codex、claude-code、codebuddy、workbuddy），可重复指定", chats.authorize)
 	var workspaces []string
@@ -84,6 +88,7 @@ func serve(args []string) error {
 	cfg.AllowReplies = *allowReplies
 	cfg.Task = task
 	cfg.Chats = chats
+	cfg.ManagerCiphers = make(map[string]*managerpkg.SessionCipher)
 	for _, workspace := range workspaces {
 		absolute, err := filepath.Abs(workspace)
 		if err != nil {
@@ -105,6 +110,17 @@ func serve(args []string) error {
 	cfg.ConfigPolicy, err = loadWorkspacePolicy(*policyFile, cfg.Workspaces)
 	if err != nil {
 		return err
+	}
+	if *kettuSecretFile != "" {
+		secret, secretErr := readLocalPairingSecret(*kettuSecretFile)
+		if secretErr != nil {
+			return fmt.Errorf("读取 Kettu 本机配对密钥: %w", secretErr)
+		}
+		cfg.Manager = newKettuBridge(secret)
+		if err := cfg.Manager.Start(); err != nil {
+			return fmt.Errorf("启动 Kettu 本机连接器: %w", err)
+		}
+		defer cfg.Manager.Close()
 	}
 	if err := chats.openStore(filepath.Join(root, "sahayi-node", "sessions"), cfg); err != nil {
 		return fmt.Errorf("打开节点会话: %w", err)
@@ -277,6 +293,57 @@ func receiveFrames(ctx context.Context, socket *websocket.Conn, cfg nodeConfig) 
 			return err
 		}
 		switch frame.Type {
+		case "manager_handshake":
+			if !remoteSessionID.MatchString(frame.RequestID) {
+				continue
+			}
+			private, public, err := managerpkg.NewHandshake()
+			if err != nil {
+				return err
+			}
+			cipher, err := managerpkg.DeriveSession(private, frame.ClientPub)
+			if err != nil {
+				continue
+			}
+			cfg.ManagerCiphers[frame.RequestID] = cipher
+			if err := wsjson.Write(live, socket, map[string]any{"type": "manager_result", "request_id": frame.RequestID, "node_pub": public}); err != nil {
+				return err
+			}
+			continue
+		case "manager_request":
+			if !remoteSessionID.MatchString(frame.RequestID) {
+				continue
+			}
+			cipher := cfg.ManagerCiphers[frame.RequestID]
+			if cipher == nil {
+				continue
+			}
+			plain, err := cipher.Decrypt(frame.Nonce, frame.Ciphertext)
+			if err != nil {
+				continue
+			}
+			var req managerpkg.Request
+			if json.Unmarshal(plain, &req) != nil {
+				continue
+			}
+			var adapter managerpkg.Adapter
+			if cfg.Manager != nil {
+				adapter = cfg.Manager
+			}
+			result := managerpkg.Result{Error: "unsupported"}
+			if adapter != nil {
+				result = adapter.Execute(live, req)
+			}
+			resultJSON, _ := json.Marshal(result)
+			nonce, sealed, err := cipher.Encrypt(resultJSON)
+			if err != nil {
+				return err
+			}
+			if err := wsjson.Write(live, socket, map[string]any{"type": "manager_result", "request_id": frame.RequestID, "nonce": nonce, "ciphertext": sealed}); err != nil {
+				return err
+			}
+			delete(cfg.ManagerCiphers, frame.RequestID)
+			continue
 		case "session_create", "session_message", "session_history", "session_stop":
 			if !remoteSessionID.MatchString(frame.RequestID) {
 				continue

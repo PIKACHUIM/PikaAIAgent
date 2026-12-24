@@ -95,10 +95,13 @@ func (c *center) routes() http.Handler {
 	mux.HandleFunc("DELETE "+prefix+"/devices/{id}", c.account(c.revoke))
 	mux.HandleFunc("POST "+prefix+"/devices/{id}/connection-tickets", c.ticket)
 	mux.Handle("GET "+prefix+"/socket/{device}", c.relay)
-	for _, method := range []string{"GET", "POST", "PUT"} {
-		mux.HandleFunc(method+" "+prefix+"/devices/{device}/workspaces/{workspace}/config/", func(w http.ResponseWriter, r *http.Request) {
-			c.business.ServeHTTP(w, r)
-		})
+	mux.HandleFunc("GET "+prefix+"/capabilities", capabilities)
+	if c.business == nil {
+		c.registerStandalone(mux)
+	} else {
+		for _, method := range []string{"GET", "POST", "PUT"} {
+			mux.Handle(method+" "+workspaceConfigPath, c.business)
+		}
 	}
 	mux.HandleFunc("GET /", c.serveAssets)
 	allowedOrigins := strings.Split(os.Getenv("CORS_ORIGINS"), ",")
@@ -108,7 +111,7 @@ func (c *center) routes() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := r.URL.Path
 		localRemoteRoute := (path == prefix || strings.HasPrefix(path, prefix+"/")) && path != prefix+"/recent-session"
-		if !localRemoteRoute && (strings.HasPrefix(path, "/api/") || strings.HasPrefix(path, "/v1/")) {
+		if c.business != nil && !localRemoteRoute && (strings.HasPrefix(path, "/api/") || strings.HasPrefix(path, "/v1/")) {
 			c.business.ServeHTTP(w, r)
 			return
 		}
@@ -120,7 +123,7 @@ func (c *center) routes() http.Handler {
 					w.Header().Set("Access-Control-Allow-Origin", origin)
 					if r.Method == http.MethodOptions {
 						w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
-						w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-API-Key, X-Setup-Token")
+						w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-API-Key, X-Setup-Token, Idempotency-Key")
 						w.Header().Set("Access-Control-Max-Age", "86400")
 						w.WriteHeader(http.StatusNoContent)
 						return
@@ -131,6 +134,46 @@ func (c *center) routes() http.Handler {
 		}
 		mux.ServeHTTP(w, r)
 	})
+}
+
+func capabilities(w http.ResponseWriter, _ *http.Request) {
+	respond(w, 200, map[string]any{
+		"server":   "go",
+		"protocol": "manager-client.v1",
+		"server_capabilities": map[string]string{
+			"manager_relay":  "supported",
+			"local_process":  "unsupported",
+			"hosted_models":  "supported",
+			"oidc":           "unsupported",
+			"budget_preview": "unsupported",
+		},
+		// The current relay parses session frames; TLS alone is not E2EE.
+		"privacy_modes": []string{"cloud_readable"},
+		"managers":      []string{"sahayi", "kettu", "ovis", "orca"},
+	})
+}
+
+func (c *center) registerStandalone(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/health", c.health)
+	mux.HandleFunc("GET /api/config", func(w http.ResponseWriter, _ *http.Request) {
+		respond(w, 200, map[string]string{"app_name": "Sahayi", "storage_driver": "postgres"})
+	})
+	mux.HandleFunc("GET /api/setup/status", c.setupStatus)
+	mux.HandleFunc("POST /api/setup", c.setup)
+	mux.HandleFunc("POST /api/auth/signin", c.signin)
+	mux.HandleFunc("POST /api/auth/refresh", c.refresh)
+	mux.HandleFunc("POST /api/auth/signout", c.signout)
+	mux.HandleFunc("GET /api/user/me", c.account(c.me))
+	mux.HandleFunc("GET /api/user/models", c.account(c.models))
+	mux.HandleFunc("GET /api/user/usage", c.account(c.usage))
+	mux.HandleFunc("GET /api/user/ledger", c.account(c.ledger))
+	mux.HandleFunc("GET /api/user/api-keys", c.account(c.listAPIKeys))
+	mux.HandleFunc("POST /api/user/api-keys", c.account(c.createAPIKey))
+	mux.HandleFunc("DELETE /api/user/api-keys/{id}", c.account(c.deleteAPIKey))
+	mux.HandleFunc("GET /v1/models", c.gatewayIdentity(c.gatewayModels))
+	mux.HandleFunc("POST /v1/chat/completions", c.gatewayIdentity(c.gatewayChat))
+	c.registerConfiguration(mux)
+	c.registerRemoteConfiguration(mux)
 }
 
 func respond(w http.ResponseWriter, status int, payload any) {

@@ -1,0 +1,74 @@
+{
+	"$schema": "https://agent-plugins.org/schemas/1.1.0/plugin.schema.json",
+	"name": "sahayi-connector",
+	"displayName": "Sahayi Connector",
+	"version": "0.1.0",
+	"category": "integration",
+	"description": "Connect Kettu to a paired Sahayi Node on this computer. Read-only by default. Review approvals in Kettu.",
+	"extensions": {
+		"sh.kettu": {
+			"format": 1,
+			"kettu": ">=0.1.105",
+			"api": 1,
+			"script": "./sh.kettu/main.js",
+			"description": {
+				"en": "Runs in the background. The paired local Sahayi Node can list your unarchived sessions and read recent messages. Writes require a separate opt-in. Review approvals in Kettu.",
+				"zh-CN": "后台连接本机 Sahayi Node。配对后允许查看未归档的个人会话和近期消息。写操作需另行开启；审批仍需在 Kettu 中处理。"
+			},
+			"permissions": [
+				"background",
+				"network.custom",
+				"sessions.summary",
+				"sessions.content",
+				"sessions.start",
+				"sessions.control"
+			],
+			"background": { "start": true },
+			"settings": [
+				{
+					"key": "url",
+					"type": "url",
+					"required": true,
+					"title": {
+						"en": "Local Sahayi Node URL",
+						"zh-CN": "本机 Sahayi Node 地址"
+					},
+					"description": {
+						"en": "Enter e.g. ws://127.0.0.1:9761/kettu to grant network.custom access to that loopback port. Clear to disconnect. Never put a secret here.",
+						"zh-CN": "手动填写如 ws://127.0.0.1:9761/kettu，允许 network.custom 访问该回环端口。清空即断开。请勿在地址里填写密钥。"
+					}
+				},
+				{
+					"key": "secret",
+					"type": "secret",
+					"required": true,
+					"title": { "en": "Pairing secret", "zh-CN": "配对密钥" },
+					"description": {
+						"en": "Enter the 64-character hexadecimal (32-byte) pairing secret set on this Sahayi Node. Do not use an account password or API key.",
+						"zh-CN": "填写在本机 Sahayi Node 上设置的 64 位十六进制（32 字节）专用配对密钥。请勿使用账号密码或 API 密钥。"
+					}
+				},
+				{
+					"key": "allowWrite",
+					"type": "boolean",
+					"default": false,
+					"title": { "en": "Allow session control", "zh-CN": "允许控制会话" },
+					"description": {
+						"en": "Enable sessions.start and sessions.control for the paired Node to start sessions in Ask mode, send messages or stop work. This can incur costs. Does not allow answering approvals.",
+						"zh-CN": "开启后，配对节点可通过 sessions.start 和 sessions.control 以询问模式新建会话、发送消息或停止任务，可能产生费用。此开关不授权审批。"
+					}
+				}
+			],
+			"events": [
+				"session.started",
+				"session.renamed",
+				"session.archived",
+				"session.unarchived",
+				"session.activityChanged",
+				"session.needsUser",
+				"session.output",
+				"session.turnEnded"
+			]
+		}
+	}
+}

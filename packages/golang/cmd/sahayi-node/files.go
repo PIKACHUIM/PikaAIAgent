@@ -23,6 +23,13 @@ type fileRequest struct {
 	Path        string `json:"path"`
 	Text        string `json:"text"`
 	Revision    string `json:"revision"`
+	ManagerID   string `json:"manager_id,omitempty"`
+	Action      string `json:"action,omitempty"`
+	Mode        string `json:"mode,omitempty"`
+	Workspace   string `json:"workspace,omitempty"`
+	ClientPub   string `json:"client_pub,omitempty"`
+	Nonce       string `json:"nonce,omitempty"`
+	Ciphertext  string `json:"ciphertext,omitempty"`
 }
 
 func workspaceFile(cfg nodeConfig, req fileRequest) map[string]any {

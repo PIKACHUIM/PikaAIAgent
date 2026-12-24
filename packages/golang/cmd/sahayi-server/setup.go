@@ -85,12 +85,12 @@ func (c *center) setup(w http.ResponseWriter, r *http.Request) {
 }
 
 func (c *center) health(w http.ResponseWriter, r *http.Request) {
-	err := c.db.PingContext(r.Context())
+	ok := c.db != nil && c.db.PingContext(r.Context()) == nil
 	status, db := 200, "ok"
-	if err != nil {
+	if !ok {
 		status, db = 503, "error"
 	}
-	respond(w, status, map[string]any{"ok": err == nil, "app": "Sahayi", "storage": "postgres", "db": db, "time": time.Now().UTC().Format(dateFormat)})
+	respond(w, status, map[string]any{"ok": ok, "app": "Sahayi", "storage": "postgres", "db": db, "time": time.Now().UTC().Format(dateFormat)})
 }
 
 func (c *center) serveAssets(w http.ResponseWriter, r *http.Request) {

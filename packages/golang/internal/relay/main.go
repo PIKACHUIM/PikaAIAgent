@@ -62,15 +62,9 @@ func (r *relay) routes() http.Handler {
 	return mux
 }
 
-func Handler(secret string) http.Handler {
-	return newRelay(secret).routes()
-}
-
-func NewCenter() *relay { return newRelay("") }
-
-func (r *relay) ServeHTTP(w http.ResponseWriter, req *http.Request) {
-	r.socket(w, req)
-}
+func Handler(secret string) http.Handler                            { return newRelay(secret).routes() }
+func NewCenter() *relay                                             { return newRelay("") }
+func (r *relay) ServeHTTP(w http.ResponseWriter, req *http.Request) { r.socket(w, req) }
 
 func (r *relay) authorize(w http.ResponseWriter, req *http.Request) bool {
 	if subtle.ConstantTimeCompare([]byte(req.Header.Get("Authorization")), []byte("Bearer "+r.secret)) != 1 {
@@ -123,8 +117,8 @@ func (r *relay) Issue(device, role string) (IssuedTicket, int) {
 	now := time.Now()
 	expires := now.Add(ticketTTL)
 	r.mu.Lock()
+	defer r.mu.Unlock()
 	if r.revoked[device].After(now) {
-		r.mu.Unlock()
 		return IssuedTicket{}, http.StatusGone
 	}
 	for id, deadline := range r.revoked {
@@ -141,11 +135,9 @@ func (r *relay) Issue(device, role string) (IssuedTicket, int) {
 		}
 	}
 	if count >= 16 || len(r.tickets) >= 4096 {
-		r.mu.Unlock()
 		return IssuedTicket{}, http.StatusTooManyRequests
 	}
 	r.tickets[sha256.Sum256([]byte(value))] = ticket{device, role, expires}
-	r.mu.Unlock()
 	return IssuedTicket{Ticket: value, ExpiresAt: expires.UTC().Format(time.RFC3339Nano)}, http.StatusCreated
 }
 
@@ -288,7 +280,6 @@ func (p *peer) write(ctx context.Context) {
 		}
 	}
 }
-
 func (p *peer) enqueue(data []byte) {
 	select {
 	case p.queue <- data:
@@ -296,7 +287,6 @@ func (p *peer) enqueue(data []byte) {
 		_ = p.conn.CloseNow()
 	}
 }
-
 func (current *room) broadcast(data []byte) {
 	for p := range current.clients {
 		p.enqueue(data)
@@ -318,6 +308,14 @@ func (r *relay) detach(device string, current *room, p *peer) {
 	if current.node == nil && len(current.clients) == 0 {
 		delete(r.rooms, device)
 	}
+}
+func hasRequestID(ids []string, needle string) bool {
+	for _, id := range ids {
+		if id == needle {
+			return true
+		}
+	}
+	return false
 }
 
 func (r *relay) forward(device string, current *room, p *peer, data []byte) bool {
@@ -341,7 +339,7 @@ func (r *relay) forward(device string, current *room, p *peer, data []byte) bool
 				return false
 			}
 			current.inventory = data
-		case "file_result":
+		case "file_result", "manager_result":
 			if !deviceID.MatchString(envelope.RequestID) {
 				return false
 			}
@@ -373,16 +371,34 @@ func (r *relay) forward(device string, current *room, p *peer, data []byte) bool
 		current.broadcast(data)
 		return true
 	}
-	fileOperation := envelope.Type == "file_list" || envelope.Type == "file_read" || envelope.Type == "file_write" || envelope.Type == "task_run" || envelope.Type == "session_reply" || envelope.Type == "session_create" || envelope.Type == "session_message" || envelope.Type == "session_history" || envelope.Type == "session_stop"
+	fileOperation := envelope.Type == "file_list" || envelope.Type == "file_read" || envelope.Type == "file_write" || envelope.Type == "task_run" || envelope.Type == "session_reply" || envelope.Type == "session_create" || envelope.Type == "session_message" || envelope.Type == "session_history" || envelope.Type == "session_stop" || envelope.Type == "manager_request" || envelope.Type == "manager_handshake"
 	if p.role == "client" && current.clients[p] && (fileOperation || envelope.Type == "resume" || envelope.Type == "refresh_inventory") {
 		if fileOperation {
 			if !deviceID.MatchString(envelope.RequestID) {
 				return false
 			}
+			if envelope.Type == "manager_request" {
+				for client := range current.clients {
+					if client != p && hasRequestID(client.fileRequestIDs, envelope.RequestID) {
+						response, _ := json.Marshal(map[string]string{"type": "manager_result", "request_id": envelope.RequestID, "error": "duplicate"})
+						p.enqueue(response)
+						return true
+					}
+				}
+			}
 			if current.node == nil {
-				response, _ := json.Marshal(map[string]string{"type": "file_result", "request_id": envelope.RequestID, "error": "unavailable"})
+				responseType := "file_result"
+				if envelope.Type == "manager_request" {
+					responseType = "manager_result"
+				}
+				response, _ := json.Marshal(map[string]string{"type": responseType, "request_id": envelope.RequestID, "error": "unavailable"})
 				p.enqueue(response)
 				return true
+			}
+			for _, id := range p.fileRequestIDs {
+				if id == envelope.RequestID {
+					return false
+				}
 			}
 			p.fileRequestIDs = append(p.fileRequestIDs, envelope.RequestID)
 			if len(p.fileRequestIDs) > 12 {

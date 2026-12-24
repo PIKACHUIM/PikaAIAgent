@@ -135,7 +135,17 @@ const workspaceRequest = z
 			(frame.text !== undefined && frame.revision !== undefined),
 	)
 	.refine((frame) => frame.type !== "session_reply" || (frame.session_id !== undefined && !!frame.text?.trim()));
-const fileRequest = z.union([workspaceRequest, conversationRequest]);
+const managerHandshake = z.object({
+	type: z.literal("manager_handshake"), request_id: id, client_pub: z.string().min(20).max(128),
+}).strict();
+const managerRequest = z.object({
+	type: z.literal("manager_request"), request_id: id,
+	nonce: z.string().min(8).max(128), ciphertext: z.string().min(16).max(frameLimit),
+}).strict();
+const managerResponse = z
+	.object({ type: z.literal("manager_result"), request_id: id })
+	.passthrough();
+const fileRequest = z.union([workspaceRequest, conversationRequest, managerHandshake, managerRequest]);
 const fileResponse = z
 	.object({ type: z.literal("file_result"), request_id: id })
 	.passthrough();
@@ -304,6 +314,20 @@ export class RemoteRelay extends DurableObject<AppEnv> {
 			const node = this.peers("node")[0];
 			if (node) {
 				const request = resume.safeParse(value);
+				const manager = managerRequest.safeParse(value);
+				const handshake = managerHandshake.safeParse(value);
+				const managerRequestId = manager.success ? manager.data!.request_id : handshake.success ? handshake.data!.request_id : "";
+				if (managerRequestId && state.fileRequestIds?.includes(managerRequestId)) {
+					socket.send(JSON.stringify({ type: "manager_result", request_id: managerRequestId, error: "duplicate" }));
+					return;
+				}
+				if (managerRequestId) {
+					const requestId = managerRequestId;
+					socket.serializeAttachment({
+						...state,
+						fileRequestIds: [...(state.fileRequestIds ?? []), requestId].slice(-12),
+					});
+				}
 				if (request.success)
 					socket.serializeAttachment({
 						...state,
@@ -321,7 +345,7 @@ export class RemoteRelay extends DurableObject<AppEnv> {
 			} else if (file?.success) {
 				socket.send(
 					JSON.stringify({
-						type: "file_result",
+						type: managerRequest.safeParse(value).success || managerHandshake.safeParse(value).success ? "manager_result" : "file_result",
 						request_id: file.data.request_id,
 						error: "unavailable",
 					}),
@@ -331,16 +355,20 @@ export class RemoteRelay extends DurableObject<AppEnv> {
 		}
 		if (state.role === "node") {
 			const response = fileResponse.safeParse(value);
-			if (response.success) {
+			const manager = managerResponse.safeParse(value);
+			if (response.success || manager.success) {
 				for (const peer of this.peers("client")) {
 					const peerState = peer.deserializeAttachment() as SocketState;
-					if (!peerState.fileRequestIds?.includes(response.data.request_id))
+					const requestId = manager.success
+						? manager.data.request_id
+						: response.success
+							? response.data.request_id
+							: "";
+					if (!peerState.fileRequestIds?.includes(requestId))
 						continue;
 					peer.serializeAttachment({
 						...peerState,
-						fileRequestIds: peerState.fileRequestIds.filter(
-							(id) => id !== response.data.request_id,
-						),
+						fileRequestIds: peerState.fileRequestIds.filter((id) => id !== requestId),
 					});
 					peer.send(message);
 				}

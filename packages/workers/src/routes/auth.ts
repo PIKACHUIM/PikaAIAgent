@@ -10,8 +10,10 @@ import { hashPassword, verifyPassword } from "../lib/password";
 import { randomCode, randomHex } from "../lib/crypto";
 import { sendVerificationCode } from "../lib/email";
 import { issueTokens, toPublicUser } from "../services/auth";
+import { oidcRoutes } from "./oidc";
 
 export const authRoutes = new Hono<HonoApp>();
+authRoutes.route("/oidc", oidcRoutes);
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 

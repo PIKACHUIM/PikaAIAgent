@@ -4,16 +4,114 @@
 
 import { Hono } from "hono";
 import type { HonoApp } from "../types/hono";
-import { repo, requireAuth } from "../middleware/auth";
+import { repo, requireAdmin, requireAuth } from "../middleware/auth";
 import { badRequest, notFound, unauthorized } from "../lib/api-error";
 import { generateApiKey, sha256Hex } from "../lib/crypto";
 import { hashPassword, verifyPassword } from "../lib/password";
 import { toPublicUser } from "../services/auth";
 import { getRateMultiplier } from "../services/billing";
+import { previewCost, type BudgetScope } from "../services/budget";
 
 export const userRoutes = new Hono<HonoApp>();
 
 userRoutes.use("*", requireAuth);
+
+userRoutes.post("/cost-preview", async (c) => {
+	const user = c.get("user");
+	if (!user) throw unauthorized();
+	const body = (await c.req.json().catch(() => null)) as {
+		model?: unknown;
+		message?: unknown;
+		max_output_tokens?: unknown;
+		workspace_id?: unknown;
+		session_id?: unknown;
+	} | null;
+	if (!body || typeof body.model !== "string" || !body.model.trim()) throw badRequest("model 必须是模型名称");
+	if (typeof body.message !== "string" || !body.message.trim()) throw badRequest("message 不能为空");
+	if (body.workspace_id != null && (typeof body.workspace_id !== "string" || body.workspace_id.length > 128)) throw badRequest("workspace_id 无效");
+	if (body.session_id != null && (typeof body.session_id !== "string" || body.session_id.length > 128)) throw badRequest("session_id 无效");
+	if (body.max_output_tokens != null && (typeof body.max_output_tokens !== "number" || !Number.isSafeInteger(body.max_output_tokens))) throw badRequest("max_output_tokens 必须是整数");
+	const r = repo(c.env);
+	const model = await r.models.findByName(body.model.trim());
+	if (!model) throw notFound("模型不存在");
+	const result = await previewCost(c.env, {
+		user,
+		model,
+		message: body.message,
+		maxOutputTokens: body.max_output_tokens as number | undefined,
+		apiKeyId: c.get("apiKeyId"),
+		workspaceId: body.workspace_id as string | undefined,
+		sessionId: body.session_id as string | undefined,
+		baseMultiplier: await getRateMultiplier(c.env, user),
+	});
+	return c.json(result);
+});
+
+userRoutes.get("/budgets", requireAdmin, async (c) => c.json({ budgets: await repo(c.env).budgetLimits.list() }));
+
+userRoutes.put("/budgets", requireAdmin, async (c) => {
+	const admin = c.get("user");
+	if (!admin) throw unauthorized();
+	const body = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
+	if (!body || typeof body.scope !== "string" || typeof body.subject_id !== "string") throw badRequest("scope 和 subject_id 必填");
+	const scopes: BudgetScope[] = ["organization", "user", "api_key", "api_key_model", "model", "workspace", "session"];
+	if (!scopes.includes(body.scope as BudgetScope)) throw badRequest("预算 scope 无效");
+	const scope = body.scope as BudgetScope;
+	const subject = body.subject_id.trim();
+	const modelName = typeof body.model === "string" ? body.model.trim() : null;
+	let subjectId = subject;
+	const r = repo(c.env);
+	if (scope === "organization" && subject !== "default") throw badRequest("组织 subject_id 必须为 default");
+	if (scope === "user" && !(await r.users.findById(subject))) throw notFound("用户不存在");
+	if (scope === "api_key" && !(await r.apiKeys.findQuota(subject))) throw notFound("API Key 不存在");
+	if (scope === "model" && (!(await r.models.findByName(subject)) || modelName && modelName !== subject)) throw notFound("模型不存在");
+	if (scope === "workspace" && !(await r.workspaces.findById(subject))) throw notFound("工作区不存在");
+	if (scope === "session" && !(await r.conversations.findById(subject))) throw notFound("会话不存在");
+	if (scope === "api_key_model") {
+		if (!modelName || !(await r.apiKeys.findQuota(subject)) || !(await r.models.findByName(modelName))) throw badRequest("API Key-模型预算需要有效的 subject_id 和 model");
+		subjectId = `${subject}:${modelName}`;
+	}
+	const asInt = (name: string): number | null => {
+		const value = body[name];
+		if (value == null) return null;
+		if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) throw badRequest(`${name} 必须为非负整数`);
+		return value;
+	};
+	const rateMultiplier = body.rate_multiplier ?? 1;
+	if (typeof rateMultiplier !== "number" || !Number.isFinite(rateMultiplier) || rateMultiplier < 0 || rateMultiplier > 1000) throw badRequest("rate_multiplier 无效");
+	const asList = (name: string): string | null => {
+		const value = body[name];
+		if (value == null) return null;
+		if (!Array.isArray(value) || value.some((item) => typeof item !== "string" || item.length > 256)) throw badRequest(`${name} 必须是字符串数组`);
+		return JSON.stringify(value);
+	};
+	const windowSeconds = asInt("window_seconds");
+	if (windowSeconds === 0) throw badRequest("window_seconds 必须大于 0");
+	const id = `budget:${scope}:${subjectId}:${modelName ?? "*"}`;
+	const budget = await r.budgetLimits.upsert({
+		id,
+		scope,
+		subject_id: subjectId,
+		model: modelName,
+		limit_micros: asInt("limit_micros"),
+		max_request_micros: asInt("max_request_micros"),
+		max_requests: asInt("max_requests"),
+		max_tokens: asInt("max_tokens"),
+		max_concurrency: asInt("max_concurrency"),
+		window_seconds: windowSeconds,
+		rate_multiplier: rateMultiplier,
+		allowed_models: asList("allowed_models"),
+		allowed_providers: asList("allowed_providers"),
+		revision: crypto.randomUUID(),
+		updated_by: admin.id,
+	});
+	return c.json({ budget });
+});
+
+userRoutes.delete("/budgets/:id", requireAdmin, async (c) => {
+	await repo(c.env).budgetLimits.delete(c.req.param("id"));
+	return c.json({ ok: true });
+});
 
 userRoutes.get("/me", async (c) => {
 	const user = c.get("user");

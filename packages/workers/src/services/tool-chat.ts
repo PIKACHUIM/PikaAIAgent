@@ -56,6 +56,7 @@ export async function runToolChat(
 	maxRounds = 3,
 	permission: ToolPermission = "write",
 	builtins: BuiltinTool[] = [],
+	budget?: { maxOutputTokens: number; beforeRound: (round: number) => Promise<void> },
 ): Promise<ToolChatResult> {
 	const byAlias = new Map(tools.map((t) => [t.alias, t]));
 	const builtinByName = new Map(builtins.map((t) => [t.name, t]));
@@ -87,6 +88,16 @@ export async function runToolChat(
 	const calls: ToolChatResult["toolCalls"] = [];
 
 	for (let round = 0; round < maxRounds; round++) {
+		if (budget) {
+			if (!Number.isSafeInteger(budget.maxOutputTokens) || budget.maxOutputTokens < 1) {
+				throw new Error("budget_preflight_rejected");
+			}
+			try {
+				await budget.beforeRound(round);
+			} catch {
+				throw new Error("budget_preflight_rejected");
+			}
+		}
 		const { res } = await callUpstreamWithFailover(env, modelName, {
 			path: "/chat/completions",
 			body: {
@@ -94,6 +105,7 @@ export async function runToolChat(
 				messages: history,
 				tools: toolDefs,
 				tool_choice: "auto",
+				...(budget ? { max_tokens: budget.maxOutputTokens } : {}),
 			},
 		});
 		if (!res.ok) throw await toUpstreamError(res, "对话");

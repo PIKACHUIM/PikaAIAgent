@@ -12,6 +12,7 @@ import (
 	"errors"
 	"io"
 	"math"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -60,6 +61,29 @@ func channelSecret(value, key string) (string, error) {
 	}
 	plain, err := gcm.Open(nil, nonce, ciphertext, nil)
 	return string(plain), err
+}
+
+// Do not forward a channel credential back into the public center, even
+// when an administrator configured its own /v1 gateway as an upstream.
+func (c *center) isPublicOrigin(endpoint *url.URL) bool {
+	host := strings.TrimSuffix(strings.ToLower(endpoint.Hostname()), ".")
+	if host == "localhost" || strings.HasSuffix(host, ".localhost") {
+		return true
+	}
+	if ip := net.ParseIP(host); ip != nil && (ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsUnspecified()) {
+		return true
+	}
+	origin, err := url.Parse(c.origin)
+	if err != nil {
+		return true
+	}
+	port := func(u *url.URL) string {
+		if u.Port() == "" {
+			return "443"
+		}
+		return u.Port()
+	}
+	return strings.EqualFold(strings.TrimSuffix(origin.Hostname(), "."), host) && port(origin) == port(endpoint)
 }
 
 func (c *center) gatewayChat(w http.ResponseWriter, r *http.Request, user string, keyID *string) {
@@ -143,7 +167,7 @@ func (c *center) gatewayChat(w http.ResponseWriter, r *http.Request, user string
 		}
 	}
 	endpoint, err := url.Parse(model.origin)
-	if err != nil || endpoint.Scheme != "https" || endpoint.Hostname() == "" || endpoint.User != nil || endpoint.RawQuery != "" || endpoint.Fragment != "" {
+	if err != nil || endpoint.Scheme != "https" || endpoint.Hostname() == "" || endpoint.User != nil || endpoint.RawQuery != "" || endpoint.Fragment != "" || c.isPublicOrigin(endpoint) {
 		fail(w, 503, "no_channel", "渠道地址配置无效")
 		return
 	}

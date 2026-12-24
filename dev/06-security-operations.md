@@ -108,7 +108,7 @@ workspace_scope
 
 ### 4.1 默认模式
 
-默认使用端到端加密，服务器只转发和保存必要密文。
+目标默认使用端到端加密，服务器只转发和保存必要密文。当前版本已为 Manager Client 请求加入 X25519 + AES-GCM 应用层会话帧；旧 remote 文件/会话兼容帧仍需按能力标识，不得在 UI 中统一宣称为 E2EE。
 
 ```text
 Manager Client ⇄ 服务器 Relay ⇄ Manager Client/Node ⇄ Agent

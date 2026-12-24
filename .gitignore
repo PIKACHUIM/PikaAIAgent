@@ -19,3 +19,9 @@ node_modules
 
 # Isolated third-party reference repositories used for architecture research.
 .codebuddy/reference-repos/
+
+# NSGo generated checks and release artifacts.
+.nsgo/
+apps/console-nsgo/.nsgo/
+apps/console-nsgo/dist/
+apps/console-nsgo/dist-web/

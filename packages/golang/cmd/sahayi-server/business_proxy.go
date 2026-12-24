@@ -8,13 +8,14 @@ import (
 	"strconv"
 )
 
-// Only the local business service receives account credentials and request bodies.
+// Standalone is the default. Only an explicitly configured loopback service
+// may receive account credentials and request bodies in compatibility mode.
 func newBusinessProxy(port string) (http.Handler, error) {
 	if port == "" {
-		port = "8788"
+		return nil, nil
 	}
 	n, err := strconv.Atoi(port)
-	if err != nil || n < 1 || n > 65535 {
+	if err != nil || n < 1 || n > 65535 || strconv.Itoa(n) != port {
 		return nil, errors.New("invalid SAHAYI_BUSINESS_PORT")
 	}
 	target := &url.URL{Scheme: "http", Host: "127.0.0.1:" + strconv.Itoa(n)}

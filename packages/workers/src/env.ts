@@ -23,6 +23,11 @@ export interface AppEnv {
 	JWT_SECRET: string;
 	ENCRYPTION_KEY?: string;
 
+	// 单实例组织的 OIDC。管理员在服务端配置，含密钥的 JSON 必须使用 Worker Secret。
+	OIDC_REDIRECT_URI?: string; // 固定 https://<实例域名>/api/auth/oidc/callback
+	OIDC_PROVIDERS?: string; // JSON 数组：{id,name,issuer,client_id,client_secret?}
+	OIDC_USER_BINDINGS?: string; // JSON 数组：{issuer,subject,user_id}，仅关联既有本地用户
+
 	// 业务
 	APP_NAME?: string;
 	ADMIN_EMAIL?: string;
