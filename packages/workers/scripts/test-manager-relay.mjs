@@ -30,6 +30,12 @@ const { outputFiles } = await build({
       return Response.json({...issued,socket_url:'ws://'+u.host+'/api/remote/v1/socket/'+id},{status:201});
     }};`},bundle:true,write:false,format:'esm',external:['cloudflare:workers'],platform:'browser',target:'es2022'
 });
+// Build the UI test dependencies before starting the bounded live WebSocket exchange.
+const ui = spawn('go', ['test', '-run', '^TestRootShowsNativeSignIn$', '-count=1', '.'], {
+  stdio: 'inherit', cwd: fileURLToPath(new URL('../../../apps/console-nsgo/', import.meta.url)),
+});
+const [uiCode] = await once(ui, 'exit');
+if (uiCode !== 0) throw new Error(`NSGo preflight exited ${uiCode}`);
 const mf = new Miniflare(convertV4MiniflareOptions({host:'127.0.0.1',port:0,compatibilityDate:'2025-06-01',modules:true,script:outputFiles[0].text,bindings:{ACCOUNT:account},durableObjects:{REMOTE_RELAY:{className:'RemoteRelay',useSQLite:true}}}));
 try {
  const origin = (await mf.ready).origin;

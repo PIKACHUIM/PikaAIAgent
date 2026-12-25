@@ -141,8 +141,18 @@ func TestMagpieCLIValidatesAndUsesOfficialCommandsWithoutShellOrSecrets(t *testi
 	}
 }
 
+func storeTestRoot(t *testing.T) string {
+	t.Helper()
+	// macOS can place TMPDIR under /var, a symlink to /private/var.
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return filepath.Join(dir, "sahayi")
+}
+
 func TestStoreRequiresConfirmationAndBackfillsInPlace(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "sahayi", "models.json")
+	path := filepath.Join(storeTestRoot(t), "models.json")
 	store, err := OpenStore(path)
 	if err != nil {
 		t.Fatal(err)
@@ -234,7 +244,7 @@ func TestStorePathIsRestrictedToSahayiOwnedProfile(t *testing.T) {
 }
 
 func TestStoreRejectsInlineCredentialsButAcceptsSecretReferences(t *testing.T) {
-	root := filepath.Join(t.TempDir(), "sahayi")
+	root := storeTestRoot(t)
 	if err := os.MkdirAll(root, 0o700); err != nil {
 		t.Fatal(err)
 	}

@@ -8,6 +8,7 @@ on:
 jobs:
   remote-go:
     strategy:
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
@@ -17,7 +18,11 @@ jobs:
         with:
           go-version-file: packages/golang/go.mod
           cache-dependency-path: packages/golang/go.sum
-      - run: go -C packages/golang test ./...
+      - name: Run all Go tests
+        shell: bash
+        run: |
+          set -eo pipefail
+          go -C packages/golang test -count=1 ./... 2>&1 | awk '{ print; if ($1 == "---" && $2 == "FAIL:" && $3 ~ /^Test[A-Za-z0-9_]+$/) print "::error::Failed Go test: " $3 }'
       - run: go -C packages/golang vet ./...
 
   nsgo-apple:
@@ -76,7 +81,7 @@ jobs:
           version: 10
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
           cache: pnpm
       - uses: oven-sh/setup-bun@v2
         with:
@@ -89,7 +94,9 @@ jobs:
             apps/console-nsgo/go.sum
             packages/golang/go.sum
       - name: Check encrypted NSGo to Worker to node profile switching
-        run: node packages/workers/scripts/test-manager-relay.mjs
+        run: |
+          set -eo pipefail
+          node packages/workers/scripts/test-manager-relay.mjs 2>&1 | awk '{ print; if ($1 == "---" && $2 == "FAIL:" && $3 ~ /^Test[A-Za-z0-9_]+$/) print "::error::Failed integration test: " $3; if ($1 ~ /^manager_worker_test.go:[0-9]+:$/) print "::error::Relay assertion at " $1 }'
       - name: Compare Go proxy and local Bun business routes
         env:
           SAHAYI_BUSINESS_PORT: '48728'

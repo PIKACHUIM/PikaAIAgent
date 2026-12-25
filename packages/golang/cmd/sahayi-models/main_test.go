@@ -12,7 +12,11 @@ func TestConfigCLIRequiresExplicitManagedPathAndConsent(t *testing.T) {
 	if err := run([]string{"config", "list"}, &stdout, &stderr); err == nil || !strings.Contains(err.Error(), "explicit --config") {
 		t.Fatalf("expected explicit path guard, got %v", err)
 	}
-	path := filepath.Join(t.TempDir(), "sahayi", "models.json")
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "sahayi", "models.json")
 	args := []string{"config", "add", "--config", path, "--id", "work", "--name", "Work"}
 	if err := run(args, &stdout, &stderr); err == nil || !strings.Contains(err.Error(), "explicit user confirmation") {
 		t.Fatalf("unconfirmed profile write must fail, got %v", err)

@@ -37,7 +37,7 @@ func TestManagerWorkerRoundTrip(t *testing.T) {
 	defer cancel()
 	key := strings.Repeat("3f", 32)
 	cfg := nodeConfig{DeviceID: testManagerDevice, PairingKey: key, Managers: managerRegistry{}}
-	path := filepath.Join(t.TempDir(), "sahayi", "models.json")
+	path := testModelConfigPath(t)
 	store, err := modelhub.OpenStore(path)
 	if err != nil {
 		t.Fatal(err)

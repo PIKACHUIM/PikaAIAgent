@@ -14,8 +14,17 @@ import (
 	"time"
 )
 
+func testModelConfigPath(t *testing.T) string {
+	t.Helper()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return filepath.Join(dir, "sahayi", "models.json")
+}
+
 func TestManagerModelsRoundTrip(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "sahayi", "models.json")
+	path := testModelConfigPath(t)
 	store, err := modelhub.OpenStore(path)
 	if err != nil {
 		t.Fatal(err)
