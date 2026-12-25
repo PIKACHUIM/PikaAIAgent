@@ -1,6 +1,7 @@
 // Bun runs the same Fetch handler as Workers. Go owns the public listener.
 import app from "../src/app.ts";
 import { runMaintenance } from "../src/services/maintenance.ts";
+import { runRoutines } from "../src/services/routines.ts";
 
 const env = {
 	...process.env,
@@ -31,13 +32,13 @@ const server = Bun.serve({
 });
 console.info(`Sahayi business API listening on ${server.url}`);
 
-// Match the Worker schedule at 00:00, 06:00, 12:00 and 18:00 UTC.
-const interval = 6 * 3600 * 1000;
-function schedule() {
+// Align each job to its own UTC boundary; never start a second copy while it runs.
+function schedule(interval, job) {
 	setTimeout(async () => {
-		try { await runMaintenance(env); }
+		try { await job(); }
 		catch (error) { console.error("[Cron]", error); }
-		finally { schedule(); }
+		finally { schedule(interval, job); }
 	}, interval - Date.now() % interval);
 }
-schedule();
+schedule(60_000, () => runRoutines(env));
+schedule(6 * 3_600_000, () => runMaintenance(env, false));
