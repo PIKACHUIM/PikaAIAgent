@@ -110,6 +110,7 @@ gatewayRoutes.post("/chat/completions", async (c) => {
 	try {
 		upstreamResult = await callUpstreamWithFailover(c.env, body.model, {
 			path: "/chat/completions",
+			allowedChannelIds: budget.allowedChannelIds,
 			body: {
 				...body,
 				model: body.model,

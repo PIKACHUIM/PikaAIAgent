@@ -17,8 +17,15 @@ export interface BudgetRequest {
 	maxOutputTokens: number;
 	apiKeyId?: string | null;
 	workspaceId?: string | null;
-	sessionId?: string | null;	capability?: "chat" | "image" | "video";
+	sessionId?: string | null;
+	capability?: "chat" | "image" | "video";
 	baseMultiplier?: number;
+}
+
+export interface BudgetReservation extends BudgetRequest {
+	rateMultiplier: number;
+	/** Provider/channel IDs permitted for upstream failover by all matching limits. */
+	allowedChannelIds?: string[];
 }
 
 export interface BudgetLimitView {
@@ -245,13 +252,22 @@ function normalizedMaxOutput(value: number | undefined): number {
 	return value;
 }
 
-export async function reserveFixedBudget(env: AppEnv, p: BudgetRequest, perRequest = true): Promise<BudgetRequest & { rateMultiplier: number }> {
+function allowedChannelIds(limits: BudgetLimit[]): string[] | undefined {
+	const providerLists = limits
+		.map((limit) => jsonList(limit.allowed_providers))
+		.filter((list): list is string[] => list !== null);
+	if (!providerLists.length) return undefined;
+	return [...new Set(providerLists.reduce((allowed, list) => allowed.filter((id) => list.includes(id))))];
+}
+
+export async function reserveFixedBudget(env: AppEnv, p: BudgetRequest, perRequest = true): Promise<BudgetReservation> {
 	await validateContext(env, p);
 	const { limits } = await context(env);
-	const multiplier = (p.baseMultiplier ?? 1) * matchingLimits(limits, p).reduce((m, l) => m * l.rate_multiplier, 1);
+	const applicable = matchingLimits(limits, p);
+	const multiplier = (p.baseMultiplier ?? 1) * applicable.reduce((m, l) => m * l.rate_multiplier, 1);
 	const amount = computeCostMicros(p.model, multiplier, { promptTokens: p.promptTokens, completionTokens: 0 }, perRequest);
 	await reserveBudget(env, p, amount);
-	return { ...p, rateMultiplier: multiplier };
+	return { ...p, rateMultiplier: multiplier, allowedChannelIds: allowedChannelIds(applicable) };
 }
 
 export async function previewCost(
@@ -273,7 +289,7 @@ export async function previewCost(
 	return { ...d, remaining_micros: funds == null ? d.remaining_micros : d.remaining_micros == null ? funds : Math.min(d.remaining_micros, funds), model: p.model.name, provider: p.model.channel_id, input_tokens: promptTokens, output_tokens: maxOutputTokens, min_micros: minMicros, max_micros: maxMicros, rate_multiplier: multiplier };
 }
 
-export async function reserveChatBudget(env: AppEnv, p: Omit<BudgetRequest, "promptTokens" | "maxOutputTokens"> & { message: string; maxOutputTokens?: number; rounds?: number }): Promise<BudgetRequest & { rateMultiplier: number }> {
+export async function reserveChatBudget(env: AppEnv, p: Omit<BudgetRequest, "promptTokens" | "maxOutputTokens"> & { message: string; maxOutputTokens?: number; rounds?: number }): Promise<BudgetReservation> {
 	const maxOutputTokens = normalizedMaxOutput(p.maxOutputTokens);
 	const promptTokens = estimateTokens(p.message);
 	const rounds = p.rounds ?? 1;
@@ -281,10 +297,11 @@ export async function reserveChatBudget(env: AppEnv, p: Omit<BudgetRequest, "pro
 	const request: BudgetRequest = { ...p, promptTokens: promptTokens * rounds, maxOutputTokens: maxOutputTokens * rounds };
 	await validateContext(env, request);
 	const { limits } = await context(env);
-	const multiplier = (p.baseMultiplier ?? 1) * matchingLimits(limits, request).reduce((m, l) => m * l.rate_multiplier, 1);
+	const applicable = matchingLimits(limits, request);
+	const multiplier = (p.baseMultiplier ?? 1) * applicable.reduce((m, l) => m * l.rate_multiplier, 1);
 	const cost = computeCostMicros(p.model, multiplier, { promptTokens: request.promptTokens, completionTokens: request.maxOutputTokens });
 	await reserveBudget(env, request, cost);
-	return { ...request, rateMultiplier: multiplier };
+	return { ...request, rateMultiplier: multiplier, allowedChannelIds: allowedChannelIds(applicable) };
 }
 
 /** Reserve the worst-case request cost before any upstream call. */

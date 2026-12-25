@@ -56,7 +56,7 @@ export async function runToolChat(
 	maxRounds = 3,
 	permission: ToolPermission = "write",
 	builtins: BuiltinTool[] = [],
-	budget?: { maxOutputTokens: number; beforeRound: (round: number) => Promise<void> },
+	budget?: { maxOutputTokens: number; allowedChannelIds?: readonly string[]; beforeRound: (round: number) => Promise<void> },
 ): Promise<ToolChatResult> {
 	const byAlias = new Map(tools.map((t) => [t.alias, t]));
 	const builtinByName = new Map(builtins.map((t) => [t.name, t]));
@@ -99,6 +99,7 @@ export async function runToolChat(
 			}
 		}
 		const { res } = await callUpstreamWithFailover(env, modelName, {
+			allowedChannelIds: budget?.allowedChannelIds,
 			path: "/chat/completions",
 			body: {
 				model: modelName,

@@ -16,8 +16,6 @@ import (
 	"time"
 )
 
-const defaultServerURL = "https://aiwork.524228.xyz"
-
 // APIClient is the ordinary account/cloud API. Its token stays in memory;
 // remote E2EE manager calls use the separate manager package.
 type APIClient struct {
@@ -148,8 +146,13 @@ func (c *APIClient) endpoint(path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	base.Path = strings.TrimRight(base.Path, "/") + path
-	base.RawPath = ""
+	rel, err := url.Parse(path)
+	if err != nil || rel.Host != "" || rel.Fragment != "" || strings.HasPrefix(rel.Path, "//") {
+		return "", errors.New("invalid_api_endpoint")
+	}
+	base.RawPath = strings.TrimRight(base.EscapedPath(), "/") + rel.EscapedPath()
+	base.Path = strings.TrimRight(base.Path, "/") + rel.Path
+	base.RawQuery = rel.RawQuery
 	return base.String(), nil
 }
 
@@ -198,6 +201,20 @@ func (c *APIClient) request(ctx context.Context, method, path string, body any, 
 	return nil
 }
 
+type APIResponseError struct {
+	StatusCode int
+	Message    string
+}
+
+func (e APIResponseError) Error() string {
+	return fmt.Sprintf("服务器返回 %d：%s", e.StatusCode, e.Message)
+}
+
+func costPreviewUnsupported(err error) bool {
+	var response APIResponseError
+	return errors.As(err, &response) && (response.StatusCode == http.StatusNotFound || response.StatusCode == http.StatusMethodNotAllowed || response.StatusCode == http.StatusNotImplemented)
+}
+
 func responseError(resp *http.Response) error {
 	data, _ := io.ReadAll(io.LimitReader(resp.Body, 32<<10))
 	message := strings.TrimSpace(string(data))
@@ -228,7 +245,7 @@ func responseError(resp *http.Response) error {
 	if message == "" {
 		message = http.StatusText(resp.StatusCode)
 	}
-	return fmt.Errorf("服务器返回 %d：%s", resp.StatusCode, message)
+	return APIResponseError{StatusCode: resp.StatusCode, Message: message}
 }
 
 func (c *APIClient) SignIn(ctx context.Context, email, password string) (TokenResponse, error) {

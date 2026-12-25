@@ -4,6 +4,7 @@
 
 import app from "./app";
 import { runMaintenance } from "./services/maintenance";
+import { runRoutines } from "./services/routines";
 import type { AppEnv } from "./env";
 
 export { RemoteRelay } from "./services/remote-relay";
@@ -24,7 +25,8 @@ export default {
 		return app.fetch(request, env, ctx);
 	},
 
-	async scheduled(_event: ScheduledController, env: AppEnv, ctx: ExecutionContext) {
-		ctx.waitUntil(runMaintenance(env).catch((err) => console.error("[Cron]", err)));
+	async scheduled(event: ScheduledController, env: AppEnv, ctx: ExecutionContext) {
+		const job = event.cron === "* * * * *" ? runRoutines(env) : runMaintenance(env, false);
+		ctx.waitUntil(job.catch((err) => console.error("[Cron]", err)));
 	},
 } satisfies ExportedHandler<AppEnv>;

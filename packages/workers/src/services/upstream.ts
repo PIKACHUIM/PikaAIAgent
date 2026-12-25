@@ -113,9 +113,13 @@ const RETRY_STATUSES = new Set([408, 425, 429, 500, 502, 503, 504]);
 export async function callUpstreamWithFailover(
 	env: AppEnv,
 	modelName: string,
-	opts: Omit<UpstreamCallOptions, "baseUrl" | "apiKey">,
+	opts: Omit<UpstreamCallOptions, "baseUrl" | "apiKey"> & { allowedChannelIds?: readonly string[] },
 ): Promise<{ res: Response; attempt: UpstreamAttempt }> {
-	const attempts = await resolveAttempts(env, modelName);
+	const candidates = await resolveAttempts(env, modelName);
+	const attempts = candidates.filter(({ channel }) => !opts.allowedChannelIds || opts.allowedChannelIds.includes(channel.id));
+	if (!attempts.length && opts.allowedChannelIds) {
+		throw new ApiError(403, "no_allowed_provider", `模型 ${modelName} 没有符合预算策略的可用渠道`);
+	}
 	if (attempts.length === 0) {
 		throw new ApiError(503, "no_channel", `模型 ${modelName} 暂无可用的上游渠道`);
 	}

@@ -46,7 +46,7 @@ func TestCenterCapabilities(t *testing.T) {
 			Managers     []string          `json:"managers"`
 			PrivacyModes []string          `json:"privacy_modes"`
 		}
-		if out.Code != 200 || json.Unmarshal(out.Body.Bytes(), &info) != nil || info.Server != "go" || info.Protocol != "manager-client.v1" || !slices.Equal(info.Managers, []string{"sahayi", "kettu", "ovis", "orca"}) || !slices.Equal(info.PrivacyModes, []string{"cloud_readable"}) {
+		if out.Code != 200 || json.Unmarshal(out.Body.Bytes(), &info) != nil || info.Server != "go" || info.Protocol != "manager-client.v1" || !slices.Equal(info.Managers, []string{"sahayi", "kettu", "ovis", "orca"}) || !slices.Equal(info.PrivacyModes, []string{"e2ee", "trusted_relay"}) {
 			t.Fatalf("unexpected discovery response: %d %s", out.Code, out.Body)
 		}
 		for name, state := range map[string]string{"manager_relay": "supported", "local_process": "unsupported", "hosted_models": "supported", "oidc": "unsupported", "budget_preview": "unsupported"} {

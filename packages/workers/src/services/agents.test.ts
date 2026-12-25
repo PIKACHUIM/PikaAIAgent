@@ -11,6 +11,15 @@ vi.mock("./billing", async (importOriginal) => {
 		chargeUsage: vi.fn(async () => undefined),
 	};
 });
+vi.mock("./budget", () => ({
+	reserveChatBudget: vi.fn(async () => ({
+		promptTokens: 0,
+		maxOutputTokens: 4096,
+		rateMultiplier: 1,
+		allowedChannelIds: ["channel-1"],
+	})),
+	releaseBudget: vi.fn(async () => undefined),
+}));
 vi.mock("./upstream", () => ({
 	callUpstreamWithFailover: vi.fn(),
 	toUpstreamError: vi.fn(async (res: Response, label: string) => {
@@ -22,6 +31,7 @@ import { repo } from "../middleware/auth";
 import {
 	type PlanStep,
 	type TeamRole,
+	agentMeter,
 	billAgentUsage,
 	complete,
 	normalizePlan,
@@ -31,9 +41,10 @@ import {
 	startTeamRun,
 } from "./agents";
 import { chargeUsage } from "./billing";
+import { releaseBudget, reserveChatBudget } from "./budget";
 import { callUpstreamWithFailover } from "./upstream";
 
-const env = {} as AppEnv;
+const env = { DB: {} } as AppEnv;
 const user = {
 	id: "u1",
 	role: "user",
@@ -41,6 +52,8 @@ const user = {
 	balance_micros: 10_000_000,
 } as User;
 const modelRow = {
+	enabled: 1,
+	capabilities: '{"chat":true}',
 	name: "test-model",
 	channel_id: "channel-1",
 	input_price_per_m_tokens: 2_000_000,
@@ -159,6 +172,13 @@ beforeEach(() => {
 	charge.mockReset();
 	charge.mockResolvedValue(undefined);
 	vi.mocked(repo).mockClear();
+	vi.mocked(reserveChatBudget).mockReset().mockResolvedValue({
+		promptTokens: 1,
+		maxOutputTokens: 4096,
+		rateMultiplier: 1,
+		allowedChannelIds: ["channel-1"],
+	} as never);
+	vi.mocked(releaseBudget).mockReset().mockResolvedValue(undefined);
 });
 
 function planText(...tasks: Array<{ role: string; task: string }>) {
@@ -217,7 +237,7 @@ describe("Agent plan parsing", () => {
 			) as never,
 		);
 		const result = await planTasksWithUsage(
-			env,
+			agentMeter(env, user, {}),
 			modelRow.name,
 			team(),
 			"完成新功能",
@@ -234,28 +254,31 @@ describe("Agent plan parsing", () => {
 
 	it("falls back to roles on invalid JSON and preserves consumed usage", async () => {
 		upstream.mockResolvedValueOnce(completion("not json", 20, 7) as never);
-		const result = await planTasksWithUsage(env, modelRow.name, team(), "目标");
+		const result = await planTasksWithUsage(agentMeter(env, user, {}), modelRow.name, team(), "目标");
 		expect(result.fallback).toBe(true);
-		expect(result.usage).toEqual({ promptTokens: 20, completionTokens: 7 });
+		expect(result.usage).toMatchObject({ promptTokens: 20, completionTokens: 7, cost_micros: 68 });
+		expect(charge).toHaveBeenCalledTimes(1);
 		expect(result.tasks).toEqual([
 			{ role: "产品经理", task: "目标" },
 			{ role: "工程师", task: "目标" },
 		]);
 	});
 
-	it("falls back without usage when the planner request fails", async () => {
+	it("propagates planner failures and releases the hold without charging", async () => {
 		upstream.mockRejectedValueOnce(new Error("upstream down"));
-		const result = await planTasksWithUsage(
-			env,
-			modelRow.name,
-			team([{ name: "唯一角色" }]),
-			"目标",
-		);
-		expect(result).toEqual({
-			fallback: true,
-			usage: { promptTokens: 0, completionTokens: 0 },
-			tasks: [{ role: "唯一角色", task: "目标" }],
-		});
+		await expect(planTasksWithUsage(agentMeter(env, user, {}), modelRow.name, team(), "目标"))
+			.rejects.toThrow("upstream down");
+		expect(releaseBudget).toHaveBeenCalledWith(env, vi.mocked(reserveChatBudget).mock.calls[0][1].requestId);
+		expect(charge).not.toHaveBeenCalled();
+	});
+
+	it("does not fall back or call upstream if the planner budget is rejected", async () => {
+		vi.mocked(reserveChatBudget).mockRejectedValueOnce(new Error("budget exceeded"));
+		await expect(planTasksWithUsage(agentMeter(env, user, {}), modelRow.name, team(), "目标"))
+			.rejects.toThrow("budget exceeded");
+		expect(reserveChatBudget).toHaveBeenCalledWith(env, expect.objectContaining({ user, model: modelRow }));
+		expect(upstream).not.toHaveBeenCalled();
+		expect(charge).not.toHaveBeenCalled();
 	});
 });
 
@@ -309,12 +332,13 @@ describe("Agent team execution", () => {
 			"output-评审",
 			"output-工程师",
 		]);
-		expect(charge).toHaveBeenCalledTimes(1);
-		expect(charge.mock.calls[0]?.[2]).toMatchObject({
-			promptTokens: 60,
-			completionTokens: 30,
-			costMicros: 240,
-		});
+		expect(reserveChatBudget).toHaveBeenCalledTimes(5);
+		expect(charge).toHaveBeenCalledTimes(5);
+		const charges = charge.mock.calls.map(([, , usage]) => usage);
+		expect(charges.map((usage) => usage.costMicros)).toEqual([40, 40, 40, 40, 80]);
+		expect(charges.map((usage) => usage.budgetRequestId)).toEqual(
+			vi.mocked(reserveChatBudget).mock.calls.map(([, request]) => request.requestId),
+		);
 	});
 
 	it("includes planner usage in the run cost when no plan is supplied", async () => {
@@ -342,7 +366,8 @@ describe("Agent team execution", () => {
 		expect(run.cost_micros).toBe(
 			(50 + 10 + 10 + 20) * 2 + (20 + 5 + 5 + 10) * 4,
 		);
-		expect(charge).toHaveBeenCalledTimes(1);
+		expect(charge).toHaveBeenCalledTimes(4);
+		expect(charge.mock.calls[0][2]).toMatchObject({ requestId: `agent:${run.id}:planner`, costMicros: 180 });
 	});
 
 	it("isolates partial failures, still summarizes, bills consumed usage and records step errors", async () => {
@@ -376,7 +401,8 @@ describe("Agent team execution", () => {
 		expect(steps.map((step) => step.status)).toEqual(["succeeded", "failed"]);
 		expect(steps[1]?.error).toBe("review failed");
 		expect(run.cost_micros).toBe(120);
-		expect(charge).toHaveBeenCalledTimes(1);
+		expect(charge).toHaveBeenCalledTimes(2);
+		expect(releaseBudget).toHaveBeenCalledWith(env, `agent:${run.id}:step-2`);
 	});
 
 	it("marks the run failed without calling summary when all members fail", async () => {
@@ -402,7 +428,7 @@ describe("Agent team execution", () => {
 			completion(planText({ role: "工程师", task: "x" }), 25, 9) as never,
 		);
 		const planned = await planTasksWithUsage(
-			env,
+			agentMeter(env, user, {}),
 			modelRow.name,
 			team(),
 			"目标",
@@ -448,7 +474,7 @@ describe("Agent team execution", () => {
 		expect(final.status).toBe("canceled");
 		expect(final.result).toBeNull();
 		expect(upstream).toHaveBeenCalledTimes(2);
-		expect(charge).toHaveBeenCalledTimes(1);
+		expect(charge).toHaveBeenCalledTimes(2);
 		expect(final.cost_micros).toBe(2 * (10 * 2 + 5 * 4));
 		const steps = JSON.parse(final.plan ?? "[]") as PlanStep[];
 		expect(steps.map((step) => step.status)).toEqual([

@@ -27,12 +27,12 @@ type herdrTerminal struct {
 	Title      string `json:"title"`
 	State      string `json:"state"`
 	Foreground struct {
-		Cwd string `json:"cwd"`
+		Cwd  string `json:"cwd"`
 		Name string `json:"name"`
 	} `json:"foreground"`
 	Status struct {
 		State string `json:"state"`
-		App string `json:"app"`
+		App   string `json:"app"`
 	} `json:"status"`
 }
 
@@ -180,7 +180,9 @@ func sessionReply(ctx context.Context, cfg nodeConfig, request fileRequest) map[
 	if !cfg.AllowReplies || text == "" || len(text) > 2048 || strings.ContainsFunc(text, func(r rune) bool { return r < 32 || (r >= 127 && r <= 159) }) || strings.HasPrefix(text, "/") || strings.HasPrefix(text, "!") || !remoteSessionID.MatchString(request.SessionID) {
 		return result
 	}
-	var listing struct { Terminals []herdrTerminal `json:"terminals"` }
+	var listing struct {
+		Terminals []herdrTerminal `json:"terminals"`
+	}
 	if err := herdrRPC(ctx, "terminal.list", map[string]bool{}, &listing); err != nil {
 		return result
 	}
@@ -190,7 +192,9 @@ func sessionReply(ctx context.Context, cfg nodeConfig, request fileRequest) map[
 			continue
 		}
 		for _, terminal := range listing.Terminals {
-			if terminal.Address != session.address || terminal.CreatedAt <= 0 || terminal.State != "live" { continue }
+			if terminal.Address != session.address || terminal.CreatedAt <= 0 || terminal.State != "live" {
+				continue
+			}
 			switch terminal.Status.App {
 			case "codex", "claude-code", "codebuddy", "workbuddy":
 				var response json.RawMessage

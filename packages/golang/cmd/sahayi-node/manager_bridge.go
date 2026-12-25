@@ -12,6 +12,8 @@ import (
 	"net/http"
 	"os"
 	"regexp"
+	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -21,13 +23,22 @@ import (
 	managerpkg "sahayiai/remote/manager"
 )
 
-const kettuBridgeAddress = "127.0.0.1:9761"
+const (
+	kettuBridgeHost        = "127.0.0.1"
+	kettuBridgePath        = "/kettu"
+	kettuBridgeSubprotocol = "sahayi-manager-v1"
+	kettuBridgeDefaultPort = 9761
+)
 
-var localSecretPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
+var (
+	localSecretPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
+	secretEnvPattern   = regexp.MustCompile(`^SAHAYI_KETTU_SECRET(?:_[A-Z0-9_]+)?$`)
+)
 
 type kettuBridge struct {
 	secret       string
 	server       *http.Server
+	port         int
 	mu           sync.Mutex
 	conn         *websocket.Conn
 	write        sync.Mutex
@@ -63,15 +74,44 @@ type kettuResult struct {
 	Messages  []managerpkg.Message `json:"messages,omitempty"`
 }
 
-func readLocalPairingSecret(path string) (string, error) {
-	info, err := os.Stat(path)
+func isKettuLoopbackAddr(address string) bool {
+	host, _, err := net.SplitHostPort(address)
+	if err != nil {
+		return false
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
+}
+
+func readLocalPairingSecret(source string) (string, error) {
+	if strings.HasPrefix(source, "env:") {
+		name := strings.TrimPrefix(source, "env:")
+		if !secretEnvPattern.MatchString(name) {
+			return "", errors.New("secret_permissions")
+		}
+		secret, present := os.LookupEnv(name)
+		_ = os.Unsetenv(name)
+		if !present {
+			return "", errors.New("secret_unavailable")
+		}
+		if !localSecretPattern.MatchString(secret) {
+			return "", errors.New("secret_format")
+		}
+		return secret, nil
+	}
+	// Windows file mode bits are not an owner-only access proof. Require the
+	// dedicated local environment input there instead of accepting a weak file.
+	if runtime.GOOS == "windows" {
+		return "", errors.New("secret_permissions")
+	}
+	info, err := os.Lstat(source)
 	if err != nil {
 		return "", errors.New("secret_unavailable")
 	}
-	if info.IsDir() || info.Mode().Perm() != 0o600 {
+	if info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() || info.Mode().Perm() != 0o600 {
 		return "", errors.New("secret_permissions")
 	}
-	data, err := os.ReadFile(path)
+	data, err := os.ReadFile(source)
 	if err != nil {
 		return "", errors.New("secret_unavailable")
 	}
@@ -87,20 +127,50 @@ func newKettuBridge(secret string) *kettuBridge {
 }
 
 func (b *kettuBridge) Start() error {
-	listener, err := net.Listen("tcp", kettuBridgeAddress)
+	return b.StartAt(kettuBridgeDefaultPort)
+}
+
+func (b *kettuBridge) StartAt(port int) error {
+	if port < 1 || port > 65535 || !localSecretPattern.MatchString(b.secret) {
+		return errors.New("invalid_request")
+	}
+	listener, err := net.Listen("tcp", net.JoinHostPort(kettuBridgeHost, strconv.Itoa(port)))
 	if err != nil {
 		return errors.New("address_unavailable")
 	}
 	mux := http.NewServeMux()
-	mux.HandleFunc("/kettu", b.accept)
-	b.server = &http.Server{Handler: mux}
-	go func() { _ = b.server.Serve(listener) }()
+	mux.HandleFunc(kettuBridgePath, b.accept)
+	server := &http.Server{
+		Handler:           mux,
+		ReadHeaderTimeout: 5 * time.Second,
+	}
+	b.mu.Lock()
+	if b.server != nil {
+		b.mu.Unlock()
+		_ = listener.Close()
+		return errors.New("address_unavailable")
+	}
+	b.server = server
+	b.port = port
+	b.mu.Unlock()
+	go func() { _ = server.Serve(listener) }()
 	return nil
 }
 
+func (b *kettuBridge) Online() bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.ready && b.conn != nil
+}
+
 func (b *kettuBridge) Close() {
-	if b.server != nil {
-		_ = b.server.Close()
+	b.mu.Lock()
+	server := b.server
+	b.server = nil
+	b.port = 0
+	b.mu.Unlock()
+	if server != nil {
+		_ = server.Close()
 	}
 	b.mu.Lock()
 	conn := b.conn
@@ -117,11 +187,15 @@ func (b *kettuBridge) Close() {
 }
 
 func (b *kettuBridge) accept(w http.ResponseWriter, request *http.Request) {
-	if request.URL.Path != "/kettu" || request.Host != "127.0.0.1:9761" {
+	b.mu.Lock()
+	port := b.port
+	b.mu.Unlock()
+	expectedHost := net.JoinHostPort(kettuBridgeHost, strconv.Itoa(port))
+	if port == 0 || request.URL.Path != kettuBridgePath || request.Host != expectedHost || request.URL.RawQuery != "" || request.URL.Fragment != "" || request.Method != http.MethodGet || request.RemoteAddr == "" || !isKettuLoopbackAddr(request.RemoteAddr) {
 		http.Error(w, "not_found", http.StatusNotFound)
 		return
 	}
-	conn, err := websocket.Accept(w, request, &websocket.AcceptOptions{Subprotocols: []string{"sahayi-manager-v1"}, InsecureSkipVerify: true})
+	conn, err := websocket.Accept(w, request, &websocket.AcceptOptions{Subprotocols: []string{kettuBridgeSubprotocol}})
 	if err != nil {
 		return
 	}
@@ -134,8 +208,12 @@ func (b *kettuBridge) accept(w http.ResponseWriter, request *http.Request) {
 		return
 	}
 	cancel()
-	if hello.Type != "hello" || hello.Version != 1 || subtle.ConstantTimeCompare([]byte(hello.Secret), []byte(b.secret)) != 1 {
+	if hello.Type != "hello" || hello.Version != 1 || !localSecretPattern.MatchString(hello.Secret) || subtle.ConstantTimeCompare([]byte(hello.Secret), []byte(b.secret)) != 1 {
 		_ = conn.Close(websocket.StatusPolicyViolation, "unauthorized")
+		return
+	}
+	if conn.Subprotocol() != kettuBridgeSubprotocol {
+		_ = conn.Close(websocket.StatusPolicyViolation, "invalid_subprotocol")
 		return
 	}
 	b.mu.Lock()
@@ -207,6 +285,9 @@ func (b *kettuBridge) Capabilities() []string {
 }
 
 func (b *kettuBridge) Execute(ctx context.Context, request managerpkg.Request) managerpkg.Result {
+	if request.Action == "session.start" && request.Mode != "" && request.Mode != "ask" && request.Mode != "always_ask" {
+		return managerpkg.Result{Error: "unsupported_mode"}
+	}
 	if request.Action != "session.list" && request.Action != "session.read" && request.Action != "session.start" && request.Action != "session.send" && request.Action != "session.stop" {
 		return managerpkg.Result{Error: "unsupported"}
 	}
@@ -285,6 +366,8 @@ func normalizeKettuError(value string) string {
 		return "permission_denied"
 	case "UNSUPPORTED_ACTION":
 		return "unsupported"
+	case "UNSUPPORTED_MODE":
+		return "unsupported_mode"
 	case "INVALID_REQUEST", "INVALID_ARGUMENT":
 		return "invalid_request"
 	case "BUSY":
@@ -294,35 +377,6 @@ func normalizeKettuError(value string) string {
 	default:
 		return "unavailable"
 	}
-}
-
-func managerFrame(ctx context.Context, adapter managerpkg.Adapter, frame fileRequest) map[string]any {
-	result := map[string]any{"type": "manager_result", "request_id": frame.RequestID}
-	if adapter == nil {
-		result["error"] = "unsupported"
-		return result
-	}
-	response := adapter.Execute(ctx, managerpkg.Request{
-		ManagerID: frame.ManagerID,
-		Action:    frame.Action,
-		SessionID: frame.SessionID,
-		Text:      frame.Text,
-		Mode:      frame.Mode,
-		Workspace: frame.Workspace,
-	})
-	if response.Error != "" {
-		result["error"] = response.Error
-	}
-	if response.SessionID != "" {
-		result["session_id"] = response.SessionID
-	}
-	if response.Sessions != nil {
-		result["sessions"] = response.Sessions
-	}
-	if response.Messages != nil {
-		result["messages"] = response.Messages
-	}
-	return result
 }
 
 func localRequestID() string {

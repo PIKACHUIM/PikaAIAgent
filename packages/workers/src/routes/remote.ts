@@ -46,6 +46,20 @@ remoteRoutes.use("*", async (c, next) => {
 	await next();
 });
 
+remoteRoutes.get("/capabilities", (c) => c.json({
+	server: "worker",
+	protocol: "manager-client.v1",
+	server_capabilities: {
+		manager_relay: c.env.REMOTE_RELAY || (c.env.REMOTE_RELAY_URL && c.env.REMOTE_RELAY_SECRET) ? "supported" : "unsupported",
+		local_process: "unsupported",
+		hosted_models: "supported",
+		oidc: c.env.OIDC_PROVIDERS && c.env.OIDC_REDIRECT_URI ? "supported" : "unsupported",
+		budget_preview: "supported",
+	},
+	privacy_modes: ["e2ee", "trusted_relay"],
+	managers: ["sahayi", "kettu", "ovis", "orca"],
+}));
+
 remoteRoutes.post(
 	"/pairings/redeem",
 	bodyLimit({ maxSize: 2048 }),

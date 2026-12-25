@@ -7,6 +7,7 @@ import {
 	bindingKey,
 	callSahayiCompletion,
 	createKoishiApp,
+	startKoishiBot,
 	isHighRiskRequest,
 	sanitizeGroupSummary,
 	sessionKey,
@@ -62,19 +63,24 @@ test("official adapter metadata covers QQ, official WeChat, WeCom, Feishu and Te
 		"feishu",
 		"telegram",
 	]);
+	assert.equal(OFFICIAL_ADAPTERS.qq.platform, "qq");
 	assert.equal(OFFICIAL_ADAPTERS.qq.package, "@koishijs/plugin-adapter-qq");
+	assert.equal(OFFICIAL_ADAPTERS.wechat.platform, "wechat-official");
 	assert.equal(
 		OFFICIAL_ADAPTERS.wechat.package,
 		"@koishijs/plugin-adapter-wechat-official",
 	);
+	assert.equal(OFFICIAL_ADAPTERS.wecom.platform, "wecom");
 	assert.equal(
 		OFFICIAL_ADAPTERS.wecom.package,
 		"@koishijs/plugin-adapter-wecom",
 	);
+	assert.equal(OFFICIAL_ADAPTERS.feishu.platform, "feishu");
 	assert.equal(
 		OFFICIAL_ADAPTERS.feishu.package,
 		"@koishijs/plugin-adapter-lark",
 	);
+	assert.equal(OFFICIAL_ADAPTERS.telegram.platform, "telegram");
 	assert.equal(
 		OFFICIAL_ADAPTERS.telegram.package,
 		"@koishijs/plugin-adapter-telegram",
@@ -298,5 +304,17 @@ test("Koishi app can be built offline without real provider credentials", () => 
 	const app = createKoishiApp({ connector, providers: {}, port: 0 });
 	assert.equal(app.bots.length, 0);
 	assert.equal(Boolean(app.server), true);
+	assert.equal(Boolean(app.http), true);
 	app.scope.dispose();
+});
+
+test("startKoishiBot starts the lifecycle and stops it without provider credentials", async () => {
+	const connector = new SahayiBotConnector({
+		apiBaseUrl: "http://localhost:8787",
+		model: "test-model",
+	});
+	const started = await startKoishiBot({ connector, providers: {}, port: 0 });
+	assert.equal(started.app.lifecycle.isActive, true);
+	await started.stop();
+	assert.equal(started.app.lifecycle.isActive, false);
 });

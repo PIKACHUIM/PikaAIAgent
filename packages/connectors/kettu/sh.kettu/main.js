@@ -25,6 +25,7 @@ const SESSION_EVENTS = [
 const WRITE_ACTIONS = ["session.start", "session.send", "session.stop"];
 
 let socketId = null;
+let pendingHello = null;
 let isReady = false;
 let reconnectTimer = null;
 let readyTimer = null;
@@ -99,7 +100,9 @@ function asObject(value) {
 
 /** Requires the exact loopback address the local Node host binds. */
 function validLoopbackUrl(value) {
-	return value === "ws://127.0.0.1:9761/kettu";
+	if (typeof value !== "string") return false;
+	const match = /^ws:\/\/127\.0\.0\.1:([1-9][0-9]{0,4})\/kettu$/.exec(value);
+	return match !== null && Number(match[1]) <= 65535;
 }
 
 function stateOf(state) {
@@ -178,6 +181,7 @@ function connectionLost(target) {
 	const oldSocket = socketId;
 	const revision = connectionRevision;
 	socketId = null;
+	pendingHello = null;
 	isReady = false;
 	clearConnectionTimers();
 	if (oldSocket)
@@ -277,13 +281,16 @@ async function openConnection(revision) {
 		readyTimer = setTimeout(() => {
 			if (socketId === opened.id && !isReady) connectionLost(opened.id);
 		}, READY_TIMEOUT_MS);
-		void sendFrame(opened.id, {
-			type: "hello",
-			version: PROTOCOL_VERSION,
-			secret,
-			name: NAME,
-			capabilities: [...capabilities],
-		});
+		pendingHello = {
+			id: opened.id,
+			frame: {
+				type: "hello",
+				version: PROTOCOL_VERSION,
+				secret,
+				name: NAME,
+				capabilities: [...capabilities],
+			},
+		};
 		secret = "";
 	} catch {
 		if (revision === connectionRevision && socketId === null)
@@ -297,6 +304,7 @@ async function restartConnection() {
 	changedWhileSending = false;
 	const oldSocket = socketId;
 	socketId = null;
+	pendingHello = null;
 	isReady = false;
 	if (oldSocket)
 		void kettu.call("network.ws.close", { id: oldSocket }).catch(() => {});
@@ -564,6 +572,13 @@ function handleMessage(event) {
 	void handleRequest(event.id, message);
 }
 
+kettu.on("network.ws.open", ({ id }) => {
+	if (id !== socketId || !pendingHello || pendingHello.id !== id) return;
+	const pending = pendingHello;
+	pendingHello = null;
+	void sendFrame(id, pending.frame);
+	pending.frame.secret = "";
+});
 kettu.on("network.ws.message", handleMessage);
 kettu.on("network.ws.close", ({ id }) => connectionLost(id));
 kettu.on("network.ws.error", ({ id }) => connectionLost(id));

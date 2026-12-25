@@ -6,9 +6,11 @@ import { Hono } from "hono";
 import type { HonoApp } from "../types/hono";
 import { repo, requireAuth } from "../middleware/auth";
 import { badRequest, forbidden, notFound, unauthorized } from "../lib/api-error";
+import { marketplaceRoutes } from "./marketplace";
 
 export const skillsRoutes = new Hono<HonoApp>();
 skillsRoutes.use("*", requireAuth);
+skillsRoutes.route("/marketplace", marketplaceRoutes);
 
 function isAdmin(user: { role: string }): boolean {
 	return user.role === "admin";
@@ -316,15 +318,12 @@ skillsRoutes.post("/hub/install", async (c) => {
 	const user = c.get("user");
 	if (!user) throw unauthorized();
 	const body = (await c.req.json()) as { id?: string; url?: string; name?: string };
-	let entry: HubEntry | undefined;
-	if (body.url) {
-		entry = { id: body.id ?? body.url, name: body.name ?? body.url, url: body.url };
-	} else {
-		const entries = await loadHub(c.env);
-		entry = entries.find((e) => e.id === body.id);
-	}
-	if (!entry) throw notFound("SkillHub 条目不存在");
-	const res = await fetch(entry.url);
+	const entries = await loadHub(c.env);
+	const entry = entries.find((e) => e.id === body.id && (!body.url || e.url === body.url));
+	if (!entry) throw notFound("请选择管理员配置的 SkillHub 目录条目");
+	const source = URL.parse(entry.url);
+	if (!source || source.protocol !== "https:" || source.username || source.password) throw badRequest("无效的技能来源");
+	const res = await fetch(source, { redirect: "error", signal: AbortSignal.timeout(10000) });
 	if (!res.ok) throw badRequest(`下载技能失败：${res.status}`);
 	const content = await res.text();
 	const skill = await repo(c.env).skills.create({

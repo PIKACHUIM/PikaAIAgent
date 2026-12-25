@@ -1,7 +1,7 @@
 [Unit]
 Description=Sahayi Go center
-Wants=sahayi-business.service
-After=network-online.target sahayi-business.service
+Wants=network-online.target
+After=network-online.target
 
 [Service]
 User=sahayi

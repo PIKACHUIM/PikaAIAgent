@@ -216,7 +216,11 @@ chatRoutes.post("/completions", async (c) => {
 				3,
 				body.tool_permission ?? "write",
 				builtinTools,
-				{ maxOutputTokens: budget.maxOutputTokens / 3, beforeRound: () => assertBudgetHold(c.env, requestId, budget) },
+				{
+					maxOutputTokens: budget.maxOutputTokens / 3,
+					allowedChannelIds: budget.allowedChannelIds,
+					beforeRound: () => assertBudgetHold(c.env, requestId, budget),
+				},
 			);
 		} catch (error) {
 			await releaseBudget(c.env, requestId);
@@ -301,6 +305,7 @@ chatRoutes.post("/completions", async (c) => {
 	try {
 		upstream = await callUpstreamWithFailover(c.env, body.model, {
 			path: "/chat/completions",
+			allowedChannelIds: budget.allowedChannelIds,
 			body: {
 				model: body.model,
 				messages: upstreamMessages,

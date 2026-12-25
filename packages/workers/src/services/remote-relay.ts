@@ -135,16 +135,23 @@ const workspaceRequest = z
 			(frame.text !== undefined && frame.revision !== undefined),
 	)
 	.refine((frame) => frame.type !== "session_reply" || (frame.session_id !== undefined && !!frame.text?.trim()));
+const publicKey = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
+const encrypted = {
+	nonce: z.string().regex(/^[A-Za-z0-9_-]{16}$/),
+	ciphertext: z.string().min(22).max(64024).regex(/^[A-Za-z0-9_-]+$/),
+};
 const managerHandshake = z.object({
-	type: z.literal("manager_handshake"), request_id: id, client_pub: z.string().min(20).max(128),
+	type: z.literal("manager_handshake"), request_id: id, client_pub: publicKey,
 }).strict();
 const managerRequest = z.object({
-	type: z.literal("manager_request"), request_id: id,
-	nonce: z.string().min(8).max(128), ciphertext: z.string().min(16).max(frameLimit),
+	type: z.literal("manager_request"), request_id: id, ...encrypted,
 }).strict();
-const managerResponse = z
-	.object({ type: z.literal("manager_result"), request_id: id })
-	.passthrough();
+const managerResult = { type: z.literal("manager_result"), request_id: id };
+const managerResponse = z.union([
+	z.object({ ...managerResult, node_pub: publicKey }).strict(),
+	z.object({ ...managerResult, ...encrypted }).strict(),
+	z.object({ ...managerResult, error: z.enum(["unauthorized", "expired", "duplicate", "unavailable", "busy"]) }).strict(),
+]);
 const fileRequest = z.union([workspaceRequest, conversationRequest, managerHandshake, managerRequest]);
 const fileResponse = z
 	.object({ type: z.literal("file_result"), request_id: id })
@@ -314,19 +321,18 @@ export class RemoteRelay extends DurableObject<AppEnv> {
 			const node = this.peers("node")[0];
 			if (node) {
 				const request = resume.safeParse(value);
-				const manager = managerRequest.safeParse(value);
-				const handshake = managerHandshake.safeParse(value);
-				const managerRequestId = manager.success ? manager.data!.request_id : handshake.success ? handshake.data!.request_id : "";
-				if (managerRequestId && state.fileRequestIds?.includes(managerRequestId)) {
-					socket.send(JSON.stringify({ type: "manager_result", request_id: managerRequestId, error: "duplicate" }));
-					return;
-				}
-				if (managerRequestId) {
-					const requestId = managerRequestId;
-					socket.serializeAttachment({
-						...state,
-						fileRequestIds: [...(state.fileRequestIds ?? []), requestId].slice(-12),
-					});
+				if (file?.success) {
+					const { type, request_id } = file.data;
+					const duplicate = this.peers("client").some((peer) =>
+						(peer.deserializeAttachment() as SocketState).fileRequestIds?.includes(request_id),
+					);
+					if (duplicate || (state.fileRequestIds?.length ?? 0) >= 12) {
+						socket.send(JSON.stringify({
+							type: type.startsWith("manager_") ? "manager_result" : "file_result",
+							request_id, error: duplicate ? "duplicate" : "busy",
+						}));
+						return;
+					}
 				}
 				if (request.success)
 					socket.serializeAttachment({

@@ -34,8 +34,8 @@
 						"zh-CN": "本机 Sahayi Node 地址"
 					},
 					"description": {
-						"en": "Enter e.g. ws://127.0.0.1:9761/kettu to grant network.custom access to that loopback port. Clear to disconnect. Never put a secret here.",
-						"zh-CN": "手动填写如 ws://127.0.0.1:9761/kettu，允许 network.custom 访问该回环端口。清空即断开。请勿在地址里填写密钥。"
+						"en": "Enter ws://127.0.0.1:9761/kettu (default port 9761) to allow access to this loopback port. Use a different port and pairing secret for each instance. Clear to disconnect. Never include a secret in the URL.",
+						"zh-CN": "填写 ws://127.0.0.1:9761/kettu，允许访问该回环端口（默认 9761）。同机各实例请使用不同的端口和配对密钥。清空即断开。请勿在地址里填写密钥。"
 					}
 				},
 				{

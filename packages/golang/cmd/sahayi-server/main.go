@@ -147,8 +147,8 @@ func capabilities(w http.ResponseWriter, _ *http.Request) {
 			"oidc":           "unsupported",
 			"budget_preview": "unsupported",
 		},
-		// The current relay parses session frames; TLS alone is not E2EE.
-		"privacy_modes": []string{"cloud_readable"},
+		// Manager payload protection is negotiated by the two endpoints, not the relay.
+		"privacy_modes": []string{"e2ee", "trusted_relay"},
 		"managers":      []string{"sahayi", "kettu", "ovis", "orca"},
 	})
 }

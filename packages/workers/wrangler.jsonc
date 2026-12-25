@@ -12,7 +12,7 @@
 	},
 	"migrations": [{ "tag": "remote-relay-v1", "new_sqlite_classes": ["RemoteRelay"] }],
 	"triggers": {
-		"crons": ["0 */6 * * *"]
+		"crons": ["0 */6 * * *", "* * * * *"]
 	},
 	"assets": {
 		"directory": "../frontend/build/client",

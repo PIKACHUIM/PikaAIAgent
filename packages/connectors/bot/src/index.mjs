@@ -1,30 +1,37 @@
 import { createRequire } from "node:module";
+import { pathToFileURL } from "node:url";
+import { resolve } from "node:path";
 import { createParser } from "eventsource-parser";
 
 const require = createRequire(import.meta.url);
 
 export const OFFICIAL_ADAPTERS = Object.freeze({
 	qq: Object.freeze({
+		platform: "qq",
 		package: "@koishijs/plugin-adapter-qq",
 		mode: "QQ 官方开放平台（群、频道和私聊；websocket 或 webhook）",
 		credentials: ["id", "secret", "type"],
 	}),
 	wechat: Object.freeze({
+		platform: "wechat-official",
 		package: "@koishijs/plugin-adapter-wechat-official",
 		mode: "微信公众号（官方公众平台；公网 HTTPS webhook）",
 		credentials: ["account", "appid", "secret", "token", "aesKey"],
 	}),
 	wecom: Object.freeze({
+		platform: "wecom",
 		package: "@koishijs/plugin-adapter-wecom",
 		mode: "企业微信自建应用（公网 HTTPS webhook）",
 		credentials: ["corpId", "agentId", "secret", "token", "aesKey"],
 	}),
 	feishu: Object.freeze({
+		platform: "feishu",
 		package: "@koishijs/plugin-adapter-lark",
 		mode: "飞书/Lark 企业自建应用（事件订阅 webhook 或 websocket）",
 		credentials: ["appId", "appSecret"],
 	}),
 	telegram: Object.freeze({
+		platform: "telegram",
 		package: "@koishijs/plugin-adapter-telegram",
 		mode: "Telegram Bot API（polling 或公网 HTTPS webhook）",
 		credentials: ["token"],
@@ -333,12 +340,20 @@ export function createKoishiApp({
 	host = "127.0.0.1",
 	port = 5140,
 	selfUrl,
+	logLevel = 2,
 } = {}) {
 	if (!(connector instanceof SahayiBotConnector))
 		throw new Error("connector 必须是 SahayiBotConnector");
-	const { App } = require("koishi");
+	const { App, Logger } = require("koishi");
 	const app = new App({ prefix: [] });
+	Logger.targets.forEach((target) => {
+		target.levels = { base: logLevel };
+	});
+	// Official adapters inject http, while webhook adapters also inject server.
+	// Register both explicitly: Koishi's built-in service is not auto-started by import.
+	const http = require("@koishijs/plugin-http").default;
 	const server = require("@koishijs/plugin-server").default;
+	app.plugin(http);
 	app.plugin(server, { host, port, ...(selfUrl ? { selfUrl } : {}) });
 	for (const [name, config] of Object.entries(providers)) {
 		if (!config || !OFFICIAL_ADAPTERS[name])
@@ -361,6 +376,29 @@ export async function startKoishiBot(options) {
 	await app.lifecycle.start();
 	return {
 		app,
-		stop: () => app.scope.dispose(),
+		stop: async () => {
+			await app.lifecycle.stop();
+			app.scope.dispose();
+		},
 	};
+}
+
+// `npm start` is a safe local smoke entry: no providers, credentials, or payload logging.
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+	const started = await startKoishiBot({
+		connector: new SahayiBotConnector({
+			apiBaseUrl: process.env.SAHAYI_API_BASE_URL ?? "http://localhost:8787",
+			model: process.env.SAHAYI_MODEL ?? "local-smoke",
+		}),
+		host: "127.0.0.1",
+		port: Number(process.env.PORT ?? 5140),
+		providers: {},
+	});
+	process.stdout.write(`Koishi local smoke server listening on ${started.app.server.config.port}\n`);
+	const stop = async () => {
+		await started.stop();
+		process.exit(0);
+	};
+	process.once("SIGINT", stop);
+	process.once("SIGTERM", stop);
 }

@@ -377,33 +377,27 @@ func (r *relay) forward(device string, current *room, p *peer, data []byte) bool
 			if !deviceID.MatchString(envelope.RequestID) {
 				return false
 			}
-			if envelope.Type == "manager_request" {
-				for client := range current.clients {
-					if client != p && hasRequestID(client.fileRequestIDs, envelope.RequestID) {
-						response, _ := json.Marshal(map[string]string{"type": "manager_result", "request_id": envelope.RequestID, "error": "duplicate"})
-						p.enqueue(response)
-						return true
-					}
-				}
+			responseType := "file_result"
+			if envelope.Type == "manager_request" || envelope.Type == "manager_handshake" {
+				responseType = "manager_result"
 			}
-			if current.node == nil {
-				responseType := "file_result"
-				if envelope.Type == "manager_request" {
-					responseType = "manager_result"
-				}
-				response, _ := json.Marshal(map[string]string{"type": responseType, "request_id": envelope.RequestID, "error": "unavailable"})
+			reject := func(code string) bool {
+				response, _ := json.Marshal(map[string]string{"type": responseType, "request_id": envelope.RequestID, "error": code})
 				p.enqueue(response)
 				return true
 			}
-			for _, id := range p.fileRequestIDs {
-				if id == envelope.RequestID {
-					return false
+			if current.node == nil {
+				return reject("unavailable")
+			}
+			for client := range current.clients {
+				if hasRequestID(client.fileRequestIDs, envelope.RequestID) {
+					return reject("duplicate")
 				}
 			}
-			p.fileRequestIDs = append(p.fileRequestIDs, envelope.RequestID)
-			if len(p.fileRequestIDs) > 12 {
-				p.fileRequestIDs = p.fileRequestIDs[len(p.fileRequestIDs)-12:]
+			if len(p.fileRequestIDs) >= 12 {
+				return reject("busy")
 			}
+			p.fileRequestIDs = append(p.fileRequestIDs, envelope.RequestID)
 		}
 		if current.node != nil {
 			if envelope.Type == "resume" {

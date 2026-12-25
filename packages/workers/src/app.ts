@@ -22,6 +22,7 @@ import { workspaceRoutes } from "./routes/workspaces";
 import { agentRoutes } from "./routes/agents";
 import { paymentRoutes } from "./routes/payments";
 import { remoteRoutes } from "./routes/remote";
+import { integrationsRoutes } from "./routes/integrations";
 import {
 	automationsRoutes,
 	memoriesRoutes,
@@ -114,6 +115,7 @@ app.route("/api/skills", skillsRoutes);
 app.route("/api/workspaces", workspaceRoutes);
 app.route("/api/agents", agentRoutes);
 app.route("/api/remote/v1", remoteRoutes);
+app.route("/api/integrations", integrationsRoutes);
 app.route("/api/payments", paymentRoutes);
 app.route("/api/notes", notesRoutes);
 app.route("/api/projects", projectsRoutes);

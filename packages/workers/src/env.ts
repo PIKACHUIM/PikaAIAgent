@@ -28,6 +28,10 @@ export interface AppEnv {
 	OIDC_PROVIDERS?: string; // JSON 数组：{id,name,issuer,client_id,client_secret?}
 	OIDC_USER_BINDINGS?: string; // JSON 数组：{issuer,subject,user_id}，仅关联既有本地用户
 
+	// 组织集成凭证仅通过服务端 Secret 注入，不接受来自客户端的 API 基址或凭证。
+	GITHUB_TOKEN?: string;
+	CLOUDFLARE_API_TOKEN?: string;
+
 	// 业务
 	APP_NAME?: string;
 	ADMIN_EMAIL?: string;

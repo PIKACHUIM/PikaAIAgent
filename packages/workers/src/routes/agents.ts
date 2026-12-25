@@ -17,10 +17,15 @@ import {
 	MAX_RUN_TASKS,
 	MAX_TASK_TEXT,
 	MAX_TEAM_ROLES,
-	type PlannedTask,
 	type TeamRole,
+	type PlannedTask,
+	agentMeter,
 	billAgentUsage,
+	resolveAgentScope,
+	runArtifacts,
+	runUsage,
 	planTasksWithUsage,
+	validatePlan,
 	runTeam,
 	startTeamRun,
 } from "../services/agents";
@@ -39,6 +44,8 @@ const DEFAULT_ROLES: TeamRole[] = [
 const roleSchema = z.object({
 	name: z.string().trim().min(1).max(MAX_ROLE_NAME),
 	prompt: z.string().trim().max(MAX_ROLE_PROMPT).optional(),
+	model: z.string().trim().min(1).max(200).optional(),
+	fallback_model: z.string().trim().min(1).max(200).optional(),
 });
 const rolesSchema = z
 	.array(roleSchema)
@@ -67,8 +74,10 @@ const teamPatchSchema = z
 		"至少需要修改一个字段",
 	);
 const plannedTaskSchema = z.object({
+	id: z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/).optional(),
 	role: z.string().trim().min(1).max(MAX_ROLE_NAME),
 	task: z.string().trim().min(1).max(MAX_TASK_TEXT),
+	depends_on: z.array(z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/)).max(MAX_RUN_TASKS - 1).optional(),
 });
 const planRequestSchema = z.object({
 	goal: z.string().trim().min(1).max(8000),
@@ -77,6 +86,10 @@ const planRequestSchema = z.object({
 const runRequestSchema = z.object({
 	goal: z.string().trim().min(1).max(8000),
 	model: z.string().trim().min(1).max(200),
+	worker_model: z.string().trim().min(1).max(200).optional(),
+	budget_micros: z.number().int().nonnegative().optional(),
+	workspace_id: z.string().trim().min(1).max(200).optional(),
+	session_id: z.string().trim().min(1).max(200).optional(),
 	plan: z.array(plannedTaskSchema).min(1).max(MAX_RUN_TASKS).optional(),
 	async: z.boolean().optional(),
 });
@@ -158,13 +171,10 @@ agentRoutes.post("/teams/:id/plan", async (c) => {
 	if (team.user_id !== user.id) throw forbidden();
 	const body = await parseBody(c.req, planRequestSchema);
 	await assertCanSpend(c.env, user);
-	const planned = await planTasksWithUsage(c.env, body.model, team, body.goal);
-	const cost = await billAgentUsage(c.env, user, body.model, planned.usage);
-	return c.json({
-		tasks: planned.tasks,
-		fallback: planned.fallback,
-		cost_micros: cost,
-	});
+	const scope = await resolveAgentScope(c.env, user, { apiKeyId: c.get("apiKeyId"), sessionId: null });
+	const meter = agentMeter(c.env, user, scope);
+	const planned = await planTasksWithUsage(meter, body.model, team, body.goal);
+	return c.json({ tasks: planned.tasks, fallback: planned.fallback, cost_micros: await billAgentUsage(c.env, user, body.model, planned.usage) });
 });
 
 agentRoutes.post("/teams/:id/run", async (c) => {
@@ -176,11 +186,13 @@ agentRoutes.post("/teams/:id/run", async (c) => {
 	if (team.user_id !== user.id) throw forbidden();
 	const body = await parseBody(c.req, runRequestSchema);
 	await assertCanSpend(c.env, user);
+	const scope = await resolveAgentScope(c.env, user, {
+		apiKeyId: c.get("apiKeyId"), workspaceId: body.workspace_id ?? null, sessionId: body.session_id ?? null,
+		budgetMicros: body.budget_micros,
+	});
 	const params = {
-		team,
-		goal: body.goal,
-		model: body.model,
-		plan: body.plan as PlannedTask[] | undefined,
+		team, goal: body.goal, model: body.model, workerModel: body.worker_model,
+		...scope, plan: body.plan as PlannedTask[] | undefined,
 	};
 
 	if (body.async) {
@@ -209,6 +221,35 @@ agentRoutes.get("/runs", async (c) => {
 	if (!user) throw unauthorized();
 	const runs = await repo(c.env).agentRuns.listByUser(user.id);
 	return c.json({ runs });
+});
+
+agentRoutes.get("/runs/:id/usage", async (c) => {
+	const user = c.get("user");
+	if (!user) throw unauthorized();
+	const run = await repo(c.env).agentRuns.findById(c.req.param("id"));
+	if (!run) throw notFound("运行记录不存在");
+	if (run.user_id !== user.id && user.role !== "admin") throw forbidden();
+	return c.json({ usage: await runUsage(c.env, run) });
+});
+
+agentRoutes.get("/runs/:id/artifacts", async (c) => {
+	const user = c.get("user");
+	if (!user) throw unauthorized();
+	const run = await repo(c.env).agentRuns.findById(c.req.param("id"));
+	if (!run) throw notFound("运行记录不存在");
+	if (run.user_id !== user.id && user.role !== "admin") throw forbidden();
+	return c.json({ artifacts: runArtifacts(run).map(({ content: _content, ...artifact }) => artifact) });
+});
+
+agentRoutes.get("/runs/:id/artifacts/:artifactId", async (c) => {
+	const user = c.get("user");
+	if (!user) throw unauthorized();
+	const run = await repo(c.env).agentRuns.findById(c.req.param("id"));
+	if (!run) throw notFound("运行记录不存在");
+	if (run.user_id !== user.id && user.role !== "admin") throw forbidden();
+	const artifact = runArtifacts(run).find(({ id }) => id === c.req.param("artifactId"));
+	if (!artifact) throw notFound("产物不存在");
+	return new Response(artifact.content, { headers: { "content-type": artifact.media_type, "content-disposition": `inline; filename="${artifact.name}"` } });
 });
 
 agentRoutes.get("/runs/:id", async (c) => {

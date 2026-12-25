@@ -73,7 +73,7 @@ func TestNodeServesWorkspaceThroughRelay(t *testing.T) {
 	defer cancel()
 	finished := make(chan error, 1)
 	go func() {
-		finished <- runSocket(ctx, nodeConfig{Server: server.URL, DeviceID: device, Token: "test-node", Workspaces: []string{root}, Task: []string{exe, "-test.run=^TestPresetTask$", "--", "sahayi-task-fixture"}})
+		finished <- runSocket(ctx, nodeConfig{Server: server.URL, DeviceID: device, Token: "test-node", TrustRelay: true, AllowLegacy: true, Workspaces: []string{root}, Task: []string{exe, "-test.run=^TestPresetTask$", "--", "sahayi-task-fixture"}})
 	}()
 	defer func() { cancel(); <-finished }()
 	ticket, status := bridge.Issue(device, "client")

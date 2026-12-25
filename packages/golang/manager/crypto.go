@@ -4,77 +4,87 @@ import (
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/ecdh"
+	"crypto/hkdf"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"errors"
 )
 
+// SessionCipher is scoped to one device and one RPC, never shared between clients.
 type SessionCipher struct{ gcm cipher.AEAD }
+
+var wire64 = base64.RawURLEncoding.Strict()
 
 func NewHandshake() (*ecdh.PrivateKey, string, error) {
 	private, err := ecdh.X25519().GenerateKey(rand.Reader)
 	if err != nil {
 		return nil, "", err
 	}
-	return private, base64.RawURLEncoding.EncodeToString(private.PublicKey().Bytes()), nil
+	return private, wire64.EncodeToString(private.PublicKey().Bytes()), nil
 }
 
-func DeriveSession(private *ecdh.PrivateKey, peerPublic string) (*SessionCipher, error) {
-	if private == nil || peerPublic == "" {
-		return nil, errors.New("invalid_handshake")
+// A locally exchanged 256-bit PSK authenticates the ephemeral exchange. Without
+// one the relay must be trusted for identity, even though payloads are encrypted.
+func DeriveSession(private *ecdh.PrivateKey, peerPublic, device, id, pairingKey string) (*SessionCipher, error) {
+	if private == nil || device == "" || id == "" || len(peerPublic) != 43 {
+		return nil, ErrUnauthorized
 	}
-	bytes, err := base64.RawURLEncoding.DecodeString(peerPublic)
+	raw, err := wire64.DecodeString(peerPublic)
 	if err != nil {
-		return nil, errors.New("invalid_peer_key")
+		return nil, ErrUnauthorized
 	}
-	peer, err := ecdh.X25519().NewPublicKey(bytes)
+	peer, err := ecdh.X25519().NewPublicKey(raw)
 	if err != nil {
-		return nil, errors.New("invalid_peer_key")
+		return nil, ErrUnauthorized
 	}
 	shared, err := private.ECDH(peer)
 	if err != nil {
-		return nil, errors.New("handshake_failed")
+		return nil, ErrUnauthorized
 	}
-	key := sha256.Sum256(append([]byte("sahayi-manager.v1\x00"), shared...))
-	block, err := aes.NewCipher(key[:])
+	salt, err := hex.DecodeString(pairingKey)
+	if err != nil || pairingKey != "" && len(salt) != 32 {
+		return nil, ErrUnauthorized
+	}
+	mode := "trusted-relay"
+	if pairingKey != "" {
+		mode = "paired"
+	}
+	key, err := hkdf.Key(sha256.New, shared, salt, "sahayi-manager.v2\x00"+mode+"\x00"+device+"\x00"+id, 32)
 	if err != nil {
 		return nil, err
 	}
-	gcm, err := cipher.NewGCM(block)
+	block, err := aes.NewCipher(key)
 	if err != nil {
 		return nil, err
 	}
-	return &SessionCipher{gcm: gcm}, nil
+	aead, err := cipher.NewGCMWithRandomNonce(block)
+	if err != nil {
+		return nil, err
+	}
+	return &SessionCipher{aead}, nil
 }
 
-func (c *SessionCipher) Encrypt(plain []byte) (string, string, error) {
-	if c == nil || c.gcm == nil {
-		return "", "", errors.New("cipher_unavailable")
+func (c *SessionCipher) Seal(kind string, data []byte) (string, string, error) {
+	if len(data) > 48_000 {
+		return "", "", errors.New("frame_too_large")
 	}
-	nonce := make([]byte, c.gcm.NonceSize())
-	if _, err := rand.Read(nonce); err != nil {
-		return "", "", err
-	}
-	sealed := c.gcm.Seal(nil, nonce, plain, nil)
-	return base64.RawURLEncoding.EncodeToString(nonce), base64.RawURLEncoding.EncodeToString(sealed), nil
+	sealed := c.gcm.Seal(nil, nil, data, []byte(kind))
+	return wire64.EncodeToString(sealed[:12]), wire64.EncodeToString(sealed[12:]), nil
 }
-
-func (c *SessionCipher) Decrypt(nonceText, sealedText string) ([]byte, error) {
-	if c == nil || c.gcm == nil {
-		return nil, errors.New("cipher_unavailable")
+func (c *SessionCipher) Open(kind, nonce, body string) ([]byte, error) {
+	n, err := wire64.DecodeString(nonce)
+	if err != nil || len(n) != 12 || len(body) > 64024 {
+		return nil, ErrUnauthorized
 	}
-	nonce, err := base64.RawURLEncoding.DecodeString(nonceText)
-	if err != nil || len(nonce) != c.gcm.NonceSize() {
-		return nil, errors.New("invalid_nonce")
-	}
-	sealed, err := base64.RawURLEncoding.DecodeString(sealedText)
+	sealed, err := wire64.DecodeString(body)
 	if err != nil {
-		return nil, errors.New("invalid_ciphertext")
+		return nil, ErrUnauthorized
 	}
-	plain, err := c.gcm.Open(nil, nonce, sealed, nil)
+	data, err := c.gcm.Open(nil, nil, append(n, sealed...), []byte(kind))
 	if err != nil {
-		return nil, errors.New("invalid_ciphertext")
+		return nil, ErrUnauthorized
 	}
-	return plain, nil
+	return data, nil
 }

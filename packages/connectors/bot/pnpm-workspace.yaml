@@ -1,0 +1,10 @@
+packages:
+  - .
+
+# Cordis 0.2.9 uses Koa 2 + CommonJS; keep its separate WS path matcher on v6.
+# HTTP route compatibility (including body parsing) is exercised in runtime.test.mjs.
+overrides:
+  '@cordisjs/plugin-server@0.2.9>@koa/router': 15.7.2
+  file-type: 21.3.2
+  koa: 3.3.1
+  zod: 4.6.6

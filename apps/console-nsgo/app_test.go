@@ -9,11 +9,14 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
+	"sahayiai/remote/manager"
 )
 
 func TestMain(m *testing.M) { nsgotest.Main(m) }
@@ -137,6 +140,15 @@ func TestCostPreviewAndCloudChatUseSeparateContracts(t *testing.T) {
 	}
 }
 
+func TestCostPreviewUnsupportedIsExplicitButBudgetRejectionIsNot(t *testing.T) {
+	if !costPreviewUnsupported(APIResponseError{StatusCode: http.StatusNotFound, Message: "missing"}) {
+		t.Fatal("expected missing preview endpoint to be identified")
+	}
+	if costPreviewUnsupported(APIResponseError{StatusCode: http.StatusForbidden, Message: "budget rejected"}) {
+		t.Fatal("budget rejection must not be treated as an unsupported preview")
+	}
+}
+
 func TestAPIBaseRejectsInsecureRemoteAndInvalidPaths(t *testing.T) {
 	if _, err := NewAPIClient("http://example.com", ""); err == nil {
 		t.Fatal("expected non-loopback HTTP to be rejected")
@@ -147,6 +159,9 @@ func TestAPIBaseRejectsInsecureRemoteAndInvalidPaths(t *testing.T) {
 	api, err := NewAPIClient("http://127.0.0.1:8787", "")
 	if err != nil {
 		t.Fatal(err)
+	}
+	if got, err := api.endpoint("/api/projects/a%2Fb?state=open&name=a%20b"); err != nil || got != "http://127.0.0.1:8787/api/projects/a%2Fb?state=open&name=a%20b" {
+		t.Fatalf("escaped endpoint: %s, %v", got, err)
 	}
 	if _, err := api.endpoint("//attacker.example/path"); err == nil {
 		t.Fatal("expected network-path reference to be rejected")
@@ -215,6 +230,25 @@ func TestChatModelsOnlyIncludesNamedChatModels(t *testing.T) {
 	}
 }
 
+func TestManagerCapabilityGating(t *testing.T) {
+	managers := []manager.Manifest{{ID: "modelhub", Provider: "sahayi", Capabilities: []string{"model.list", "model.switch"}}, {ID: "readonly", Provider: "orca", Capabilities: []string{"session.list", "session.read"}}}
+	if !managerHasCapability(managers, "modelhub", "model.list") || !managerHasCapability(managers, "modelhub", "model.switch") {
+		t.Fatal("modelhub capabilities were not recognized")
+	}
+	if managerHasCapability(managers, "modelhub", "session.list") || managerHasCapability(managers, "readonly", "session.send") {
+		t.Fatal("undeclared capability was enabled")
+	}
+	if managerProvider(managers, "readonly") != "orca" || managerProvider(managers, "missing") != "" {
+		t.Fatal("manager provider lookup failed")
+	}
+}
+
+func TestDefaultServerURLsAreNotHardcodedPublicHosts(t *testing.T) {
+	if strings.Contains(defaultServerURL(), "aiwork.524228.xyz") {
+		t.Fatal("default server URL must not embed a public deployment host")
+	}
+}
+
 func TestNormalizeModeDoesNotAllowHighRiskModes(t *testing.T) {
 	for _, value := range []string{"always_ask", "accept_edits", "plan", "auto", "dont_ask"} {
 		if got := normalizeMode(value); got != value {
@@ -265,7 +299,6 @@ func TestLoginLoadsNativeWorkspace(t *testing.T) {
 	app.Focus("id:server")
 	app.Key("mod+a")
 	app.Type("id:server", server.URL)
-	// The test server uses HTTP on a loopback address, which is an allowed local-only endpoint.
 	app.Type("id:email", "ada@example.com")
 	app.Type("id:password", "correct horse")
 	app.Press("id:signin")
@@ -282,13 +315,92 @@ func TestLoginLoadsNativeWorkspace(t *testing.T) {
 	app.Press("id:cloud-send")
 	app.WaitFor("text:world", 3*time.Second)
 	app.Press("id:mobile-nav-sessions")
-	app.WaitFor("text:选择会话以读取真实历史消息。", time.Second)
-	if !app.Exists("id:permission-mode-plan") {
-		t.Fatal("safe remote permission modes were not rendered")
+	app.WaitFor("text:当前管理器未声明 session.start 能力。", time.Second)
+	if app.Exists("id:permission-mode-plan") {
+		t.Fatal("permission controls appeared without a selected manager capability")
 	}
-	app.Press("id:permission-mode-plan")
-	app.Press("id:refresh-remote")
-	app.WaitFor("text:请先选择一个在线节点", time.Second)
+	app.Press("id:mobile-nav-projects")
+	app.WaitFor("id:integration-refresh-approvals", time.Second)
+	app.Press("id:mobile-nav-tools")
+	app.WaitFor("id:market-refresh", time.Second)
+	app.Press("id:mobile-nav-nodes")
+	app.Type("id:device-id", "local-node")
+	app.Press("id:discover-managers")
+	app.WaitFor("text:请先为当前节点输入端到端配对密钥，或在节点设置中明确选择信任服务器（将降低隐私保护）", time.Second)
+	app.Press("id:mobile-nav-modelhub")
+	app.WaitFor("text:请先在节点页选择节点并发现管理客户端。", time.Second)
+	if app.Exists("id:mobile-nav-settings") || !app.Exists("id:header-language") || !app.Exists("id:header-theme") {
+		t.Fatal("duplicate settings or missing quick controls")
+	}
+	app.Press("id:header-settings")
+	if !app.Exists("id:appearance-setting") || !app.Exists("id:theme-setting") || !app.Exists("id:language-setting") {
+		t.Fatal("appearance, theme or language setting is not available")
+	}
+}
+
+func TestModelHubWorkerUI(t *testing.T) {
+	device := os.Getenv("SAHAYI_TEST_UI_DEVICE")
+	if device == "" {
+		t.Skip("requires test-manager-relay.mjs")
+	}
+	server := os.Getenv("SAHAYI_TEST_MANAGER_WORKER")
+	u, err := url.Parse(server)
+	if err != nil || u.Scheme != "http" || u.Hostname() != "127.0.0.1" || u.Port() == "" || u.User != nil {
+		t.Fatal("expected loopback harness")
+	}
+	app := nsgotest.Start(t, Root)
+	app.Focus("id:server")
+	app.Key("mod+a")
+	app.Type("id:server", server)
+	app.Type("id:email", "fixture@example.test")
+	app.Type("id:password", os.Getenv("SAHAYI_TEST_MANAGER_OWNER"))
+	app.Press("id:signin")
+	app.WaitFor("id:mobile-nav-nodes", 3*time.Second)
+	app.Press("id:mobile-nav-nodes")
+	app.Type("id:device-id", device)
+	app.Type("id:node-pairing-key", os.Getenv("SAHAYI_TEST_UI_PAIRING"))
+	app.Press("id:discover-managers")
+	app.WaitFor("text:已发现 1 个管理客户端", 4*time.Second)
+	app.Press("id:mobile-nav-modelhub")
+	app.WaitFor("text:备用 · profile · 当前", time.Second)
+	app.Press("id:model-switch-test")
+	app.Press("id:accept-model-switch")
+	app.WaitFor("text:工作区 · profile · 当前", 4*time.Second)
+}
+
+func TestModelHubRequiresConfirmationAndRefreshes(t *testing.T) {
+	var calls []string
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		s := appState{deviceID: "node", managerID: "profiles", mode: modeAlwaysAsk,
+			managers:      []manager.Manifest{{ID: "profiles", Capabilities: []string{"model.list", "model.switch"}}},
+			managerModels: []manager.ModelOption{{ID: "work", Name: "Work", Kind: "profile"}, {ID: "cloud", Kind: "model"}},
+		}
+		state := core.NewSignalFunc(cx, s, func(a, b appState) bool { return false })
+		return modelHubPage(s, state, func(fn func(appState) (appState, error)) {
+			if _, err := fn(state.GetUntracked()); err != nil {
+				t.Error(err)
+			}
+		}, func(_ appState, req manager.Request) (manager.Result, error) {
+			if req.ManagerID != "profiles" || req.Action == "model.switch" && (req.ProfileID != "work" || req.Mode != modeAlwaysAsk) {
+				t.Errorf("request: %+v", req)
+			}
+			calls = append(calls, req.Action)
+			return manager.Result{}, nil
+		})
+	})
+	if app.Exists("id:model-switch-cloud") {
+		t.Fatal("non-profile model is writable")
+	}
+	app.Press("id:model-switch-work")
+	app.Press("id:cancel-model-switch")
+	if len(calls) != 0 {
+		t.Fatal("cancelled switch made a request")
+	}
+	app.Press("id:model-switch-work")
+	app.Press("id:accept-model-switch")
+	if strings.Join(calls, ",") != "model.switch,model.list" {
+		t.Fatalf("calls = %v", calls)
+	}
 }
 
 func TestRootShowsNativeSignIn(t *testing.T) {

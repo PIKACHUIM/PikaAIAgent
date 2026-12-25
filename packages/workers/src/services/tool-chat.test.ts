@@ -24,10 +24,11 @@ describe("tool chat budget preflight", () => {
 			.mockResolvedValueOnce({ res: Response.json({ choices: [{ message: { tool_calls: [toolCall] } }] }), attempt: {} as never })
 			.mockResolvedValueOnce({ res: Response.json({ choices: [{ message: { content: "done" } }] }), attempt: {} as never });
 		const beforeRound = vi.fn(async () => undefined);
-		const result = await runToolChat({} as AppEnv, "m", [], [], 3, "write", [], { maxOutputTokens: 64, beforeRound });
+		const result = await runToolChat({} as AppEnv, "m", [], [], 3, "write", [], { maxOutputTokens: 64, allowedChannelIds: ["approved"], beforeRound });
 		expect(result.text).toBe("done");
 		expect(beforeRound).toHaveBeenCalledTimes(3);
 		for (const call of upstreamCall.mock.calls) {
+			expect(call[2].allowedChannelIds).toEqual(["approved"]);
 			expect((call[2].body as { max_tokens?: number }).max_tokens).toBe(64);
 		}
 	});

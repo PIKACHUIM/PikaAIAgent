@@ -368,7 +368,7 @@ describe("Agent team routes", () => {
 			cost_micros: 72,
 		});
 		expect(planTasksWithUsage).toHaveBeenCalledWith(
-			env,
+			expect.objectContaining({ invoke: expect.any(Function), cost: expect.any(Function) }),
 			"m",
 			expect.objectContaining({ id: "team-1" }),
 			"目标",

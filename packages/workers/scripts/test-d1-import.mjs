@@ -34,7 +34,7 @@ try {
 			.sort())
 			db.exec(await readFile(new URL(name, migrations), "utf8"));
 		db.exec(`INSERT INTO users(id,email,username,password,group_id,balance_micros,created_at,updated_at) VALUES('u','test@example.invalid','test','fixture-hash','default',9007199254740993,'t','t');
-   INSERT INTO conversations VALUES('conv','u','对话',0,'t','t');
+   INSERT INTO conversations(id,user_id,title,starred,created_at,updated_at) VALUES('conv','u','对话',0,'t','t');
    INSERT INTO messages(id,user_id,conversation_id,role,message,created_at,updated_at) VALUES('msg','u','orphan','user','test','t','t');
    INSERT INTO models VALUES('m','fixture-model','Fixture','{}','ch',1,1,0,1,'t','t');
    INSERT INTO usage_logs(id,user_id,model,channel_id,request_tokens,response_tokens,cost_micros,created_at) VALUES('log','u','fixture-model','ch',1,2,3,'t');

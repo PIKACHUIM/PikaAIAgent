@@ -20,6 +20,25 @@ jobs:
       - run: go -C packages/golang test ./...
       - run: go -C packages/golang vet ./...
 
+  nsgo-apple:
+    runs-on: macos-15-intel
+    timeout-minutes: 35
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: apps/console-nsgo/go.mod
+          cache-dependency-path: apps/console-nsgo/go.sum
+      - run: xcodebuild -version
+      - run: go -C apps/console-nsgo test -count=1 ./...
+      - run: go -C apps/console-nsgo vet ./...
+      - name: Build Sahayi for macOS and the iOS simulator
+        run: go -C apps/console-nsgo tool nsgo build -target macos_arm64,ios_simulator
+
   settlement:
     runs-on: ubuntu-latest
     services:
@@ -63,6 +82,28 @@ jobs:
         with:
           bun-version: 1.3.14
       - run: pnpm install --frozen-lockfile
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: apps/console-nsgo/go.mod
+          cache-dependency-path: |
+            apps/console-nsgo/go.sum
+            packages/golang/go.sum
+      - name: Check encrypted NSGo to Worker to node profile switching
+        run: node packages/workers/scripts/test-manager-relay.mjs
+      - name: Compare Go proxy and local Bun business routes
+        env:
+          SAHAYI_BUSINESS_PORT: '48728'
+          SAHAYI_TEST_BUSINESS_PORT: '48728'
+          SAHAYI_PUBLIC_URL: http://127.0.0.1:48728
+          DATABASE_URL: postgres://127.0.0.1:1/sahayi_test
+        run: |
+          set -euo pipefail
+          export JWT_SECRET="$(openssl rand -hex 32)" SETUP_TOKEN="$(openssl rand -hex 32)"
+          bun --no-env-file packages/workers/scripts/selfhost.mjs &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true; wait "$server" || true' EXIT
+          curl --retry 8 --retry-connrefused --retry-delay 1 --max-time 5 -fsS -o /dev/null "$SAHAYI_PUBLIC_URL/api/config"
+          go -C packages/golang test -count=1 -run '^TestLocalBusinessContract$' -v ./cmd/sahayi-server
       - name: D1 gateway settlement
         run: bun packages/workers/scripts/test-gateway-billing.mjs
       - name: PostgreSQL gateway settlement
